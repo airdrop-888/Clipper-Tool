@@ -1,0 +1,460 @@
+"""ClipForge - auto clipper lokal (FastAPI)."""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import zipfile
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import Body, FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from core.config import (
+    CAPTION_PRESETS,
+    DATA_DIR,
+    load_settings,
+    sanitize_render_cfg,
+)
+from core.media import MediaError
+from core.pipeline import Pipeline
+from core.render import clip_words
+from core.store import JobStore
+from core.subtitles import build_srt, build_vtt
+
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+ACTIVE_STATES = {"queued", "downloading", "transcribing", "analyzing", "rendering"}
+UPLOAD_EXTS = {
+    ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".flv", ".wmv", ".ts",
+    ".mp3", ".m4a", ".wav", ".flac", ".ogg", ".aac", ".opus",
+}
+MAX_UPLOAD_MB = max(1, int(os.environ.get("CLIPFORGE_MAX_UPLOAD_MB", "4096")))
+
+
+def _fmt_limit(mb: int) -> str:
+    if mb >= 1024 and mb % 1024 == 0:
+        return f"{mb // 1024} GB"
+    return f"{mb} MB"
+
+store = JobStore()
+pipeline = Pipeline(store)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    for job in store.all():
+        if job.get("status") in ACTIVE_STATES:
+            store.update(job["id"], status="error",
+                         message="Proses terhenti karena server restart.",
+                         error="Server dihentikan saat proses berjalan. Silakan proses ulang.")
+    yield
+
+
+# Aplikasi ini hanya untuk dipakai di komputer sendiri: tolak Host asing
+# (proteksi DNS rebinding) dan request lintas-origin dari web lain.
+ALLOWED_HOSTS = ["127.0.0.1", "localhost", "::1"]
+app = FastAPI(title="ClipForge", lifespan=lifespan)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
+
+
+@app.middleware("http")
+async def local_origin_only(request, call_next):
+    origin = request.headers.get("origin")
+    if origin:
+        host = request.headers.get("host", "")
+        if origin not in {f"http://{host}", f"https://{host}"}:
+            return JSONResponse({"detail": "Origin tidak diizinkan."}, status_code=403)
+    return await call_next(request)
+
+
+(DATA_DIR / "jobs").mkdir(parents=True, exist_ok=True)
+(DATA_DIR / "assets").mkdir(parents=True, exist_ok=True)
+# Jangan mount seluruh data/ — settings.json (berisi API key) & jobs.json
+# tidak boleh bisa diunduh lewat /media.
+app.mount("/media/jobs", StaticFiles(directory=str(DATA_DIR / "jobs")), name="media-jobs")
+app.mount("/media/assets", StaticFiles(directory=str(DATA_DIR / "assets")), name="media-assets")
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+
+def _summary(job: dict) -> dict:
+    clips = job.get("clips", [])
+    return {
+        "id": job["id"],
+        "title": job.get("title"),
+        "created_at": job.get("created_at"),
+        "status": job.get("status"),
+        "progress": job.get("progress", 0),
+        "message": job.get("message"),
+        "error": job.get("error"),
+        "source": job.get("source", {}),
+        "analysis_mode": job.get("analysis_mode"),
+        "clip_count": len(clips),
+        "ready_count": sum(1 for c in clips if c.get("status") == "done"),
+    }
+
+
+def _find_clip(job: dict, clip_id: str) -> dict:
+    for clip in job.get("clips") or []:
+        if clip.get("id") == clip_id:
+            return clip
+    raise HTTPException(404, "Klip tidak ditemukan")
+
+
+def _slug(text: str, fallback: str) -> str:
+    base = re.sub(r"[^\w-]+", "-", str(text or "").lower()).strip("-")[:60]
+    return base or fallback
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/health")
+def health():
+    import shutil as _shutil
+
+    try:
+        import yt_dlp
+
+        ytdlp = bool(getattr(yt_dlp, "version", None))
+    except Exception:
+        ytdlp = False
+    return {
+        "ok": True,
+        "ffmpeg": bool(_shutil.which("ffmpeg")),
+        "ytdlp": ytdlp,
+        "max_upload_mb": MAX_UPLOAD_MB,
+    }
+
+
+@app.get("/api/jobs")
+def list_jobs():
+    return {"jobs": [_summary(j) for j in store.all()]}
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job(job_id: str):
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    return job
+
+
+@app.post("/api/jobs")
+def create_job(payload: dict = Body(...)):
+    url = (payload.get("url") or "").strip()
+    path = (payload.get("path") or "").strip()
+    if not url and not path:
+        raise HTTPException(400, "URL atau path file wajib diisi")
+
+    if path:
+        p = Path(path)
+        if not p.exists() or not p.is_file():
+            raise HTTPException(400, f"File tidak ditemukan: {path}")
+        job = store.create(title=p.stem, source={"type": "upload", "url": "", "path": str(p)})
+        pipeline.submit(job["id"], local_file=p)
+        return _summary(store.get(job["id"]))
+
+    if not (url.startswith("http://") or url.startswith("https://")):
+        raise HTTPException(400, "URL harus diawali http:// atau https://")
+    job = store.create(title="Mengambil info video...", source={"type": "url", "url": url})
+    pipeline.submit(job["id"])
+    return _summary(store.get(job["id"]))
+
+
+@app.post("/api/upload")
+def upload_video(file: UploadFile = File(...)):
+    name = Path(file.filename or "video.mp4")
+    ext = name.suffix.lower() or ".mp4"
+    if ext not in UPLOAD_EXTS:
+        raise HTTPException(
+            400,
+            "Format file tidak didukung. Gunakan MP4, MOV, MKV, WEBM, AVI, MP3, M4A, atau WAV.",
+        )
+    job = store.create(title=name.stem, source={"type": "upload", "url": ""})
+    job_dir = DATA_DIR / "jobs" / job["id"]
+    source_dir = job_dir / "source"
+    source_dir.mkdir(parents=True, exist_ok=True)
+    target = source_dir / f"source{ext}"
+    limit = max(1, MAX_UPLOAD_MB) * 1024 * 1024
+    size = 0
+    try:
+        with target.open("wb") as fh:
+            while chunk := file.file.read(8 * 1024 * 1024):
+                size += len(chunk)
+                if size > limit:
+                    raise HTTPException(
+                        413,
+                        f"File terlalu besar (maks {_fmt_limit(MAX_UPLOAD_MB)}).",
+                    )
+                fh.write(chunk)
+        if size == 0:
+            raise HTTPException(400, "File kosong.")
+    except HTTPException:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        store.delete(job["id"])
+        raise
+    except Exception as exc:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        store.delete(job["id"])
+        raise HTTPException(500, f"Gagal menyimpan file: {exc}") from exc
+    store.update(job["id"], source={**job["source"], "filename": target.name})
+    pipeline.submit(job["id"], local_file=target)
+    return _summary(store.get(job["id"]))
+
+
+@app.post("/api/jobs/{job_id}/reanalyze")
+def reanalyze(job_id: str, payload: dict = Body(default={})):
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    if not job.get("transcript"):
+        raise HTTPException(400, "Transkrip belum tersedia")
+    pipeline.submit_reanalyze(job_id, payload or {})
+    return {"ok": True}
+
+
+@app.post("/api/jobs/{job_id}/retranscribe")
+def retranscribe(job_id: str):
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    audio = DATA_DIR / "jobs" / job_id / "audio.wav"
+    if not audio.exists():
+        raise HTTPException(400, "Audio sumber tidak tersedia. Proses ulang video dari URL.")
+    pipeline.submit_retranscribe(job_id)
+    return {"ok": True}
+
+
+@app.post("/api/jobs/{job_id}/previews")
+def generate_previews(job_id: str):
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    if not job.get("clips"):
+        raise HTTPException(400, "Belum ada kandidat klip")
+    pipeline.submit_previews(job_id)
+    return {"ok": True}
+
+
+@app.post("/api/jobs/{job_id}/render")
+def render(job_id: str, payload: dict = Body(...)):
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    clips = payload.get("clip_ids") or [c["id"] for c in job.get("clips", [])]
+    if not clips:
+        raise HTTPException(400, "Tidak ada klip yang dipilih")
+    defaults = load_settings()["render"]
+    cfg = sanitize_render_cfg({**defaults, **{k: v for k, v in payload.items() if k != "clip_ids"}})
+    pipeline.submit_render(job_id, clips, cfg)
+    return {"ok": True, "count": len(clips)}
+
+
+@app.patch("/api/jobs/{job_id}/clips/{clip_id}")
+def patch_clip(job_id: str, clip_id: str, payload: dict = Body(...)):
+    """Edit rentang/judul/hook/koreksi caption satu klip."""
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    _find_clip(job, clip_id)
+    try:
+        clip = pipeline.update_clip(job_id, clip_id, payload or {})
+    except MediaError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True, "clip": clip}
+
+
+def _caption_response(job_id: str, clip_id: str, kind: str) -> Response:
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    clip = _find_clip(job, clip_id)
+    try:
+        duration = float(clip["end"]) - float(clip["start"])
+    except (KeyError, TypeError, ValueError):
+        duration = 0.0
+    words = clip_words(job, clip)
+    if kind == "vtt":
+        body = build_vtt(words, duration)
+        media, ext = "text/vtt", "vtt"
+    else:
+        body = build_srt(words, duration)
+        media, ext = "application/x-subrip", "srt"
+    if not body:
+        raise HTTPException(400, "Belum ada teks untuk klip ini.")
+    name = f"{_slug(clip.get('title') or clip_id, clip_id)}.{ext}"
+    return Response(
+        content=body,
+        media_type=f"{media}; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+@app.get("/api/jobs/{job_id}/clips/{clip_id}/srt")
+def clip_srt(job_id: str, clip_id: str):
+    return _caption_response(job_id, clip_id, "srt")
+
+
+@app.get("/api/jobs/{job_id}/clips/{clip_id}/vtt")
+def clip_vtt(job_id: str, clip_id: str):
+    return _caption_response(job_id, clip_id, "vtt")
+
+
+@app.get("/api/jobs/{job_id}/zip")
+def download_zip(job_id: str):
+    """Unduh semua klip yang sudah dirender dalam satu file ZIP (+ SRT)."""
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    files: list[tuple[dict, Path]] = []
+    for clip in job.get("clips") or []:
+        if clip.get("status") == "done" and clip.get("file"):
+            path = DATA_DIR / clip["file"]
+            if path.exists():
+                files.append((clip, path))
+    if not files:
+        raise HTTPException(400, "Belum ada klip yang selesai dirender.")
+    target = DATA_DIR / "jobs" / job_id / "clips.zip"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    used: set[str] = set()
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as zf:
+        for clip, path in files:
+            base = _slug(clip.get("title") or clip["id"], clip["id"])
+            name = f"{base}.mp4"
+            n = 2
+            while name.lower() in used:
+                name = f"{base}-{n}.mp4"
+                n += 1
+            used.add(name.lower())
+            zf.write(path, arcname=name)
+            try:
+                duration = float(clip["end"]) - float(clip["start"])
+                srt = build_srt(clip_words(job, clip), duration)
+                if srt:
+                    zf.writestr(f"{name[:-4]}.srt", srt)
+            except Exception:
+                pass
+    return FileResponse(target, media_type="application/zip",
+                        filename=f"clipforge-{job_id}.zip")
+
+
+@app.delete("/api/jobs/{job_id}")
+def delete_job(job_id: str):
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    pipeline.cancel(job_id)
+    store.delete(job_id)
+    folder = DATA_DIR / "jobs" / job_id
+    if folder.exists():
+        shutil.rmtree(folder, ignore_errors=True)
+    return {"ok": True}
+
+
+@app.post("/api/jobs/{job_id}/cancel")
+def cancel_job(job_id: str):
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    if job.get("status") not in ACTIVE_STATES:
+        return {"ok": True, "status": job.get("status")}
+    pipeline.cancel(job_id)
+    return {"ok": True, "status": "cancelling"}
+
+
+@app.post("/api/jobs/{job_id}/reveal")
+def reveal(job_id: str):
+    folder = DATA_DIR / "jobs" / job_id / "clips"
+    if not folder.exists():
+        folder = DATA_DIR / "jobs" / job_id
+    if not folder.exists():
+        raise HTTPException(404, "Folder tidak ditemukan")
+    try:
+        os.startfile(str(folder))  # type: ignore[attr-defined]
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+    return {"ok": True}
+
+
+@app.get("/api/storage")
+def storage():
+    return pipeline.storage_info()
+
+
+@app.post("/api/jobs/{job_id}/cleanup")
+def cleanup(job_id: str):
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    try:
+        return pipeline.cleanup(job_id)
+    except MediaError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/upload-logo")
+async def upload_logo(file: UploadFile = File(...)):
+    ext = Path(file.filename or "logo.png").suffix.lower()
+    if ext not in {".png", ".jpg", ".jpeg", ".webp"}:
+        raise HTTPException(400, "Logo harus PNG, JPG, atau WEBP.")
+    folder = DATA_DIR / "assets"
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob("logo.*"):
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    target = folder / f"logo{ext}"
+    size = 0
+    with target.open("wb") as fh:
+        while chunk := await file.read(1024 * 1024):
+            size += len(chunk)
+            if size > 8 * 1024 * 1024:
+                fh.close()
+                target.unlink(missing_ok=True)
+                raise HTTPException(400, "Logo terlalu besar (maks 8 MB).")
+            fh.write(chunk)
+    rel = target.relative_to(DATA_DIR).as_posix()
+    pipeline.update_settings({"render": {"watermark_image": rel}})
+    return {"ok": True, "path": rel}
+
+
+@app.delete("/api/logo")
+def delete_logo():
+    folder = DATA_DIR / "assets"
+    for old in folder.glob("logo.*") if folder.exists() else []:
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    pipeline.update_settings({"render": {"watermark_image": ""}})
+    return {"ok": True}
+
+
+@app.get("/api/settings")
+def get_settings():
+    return load_settings()
+
+
+@app.post("/api/settings")
+def update_settings(payload: dict = Body(...)):
+    return pipeline.update_settings(payload)
+
+
+@app.get("/api/presets")
+def presets():
+    return CAPTION_PRESETS
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    port = int(os.environ.get("PORT", "7860"))
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")

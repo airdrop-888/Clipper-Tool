@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+
+<html lang="id"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>ClipForge — Auto Clipper</title>
+<!-- Google Fonts: Inter & Plus Jakarta Sans -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS v3 CDN with forms and container-queries plugins -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Configuration -->
+<script data-purpose="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            canvas: '#F8FAFC',
+            primary: {
+              DEFAULT: '#4F46E5',
+              hover: '#4338CA',
+            },
+          },
+        },
+      },
+    };
+  </script>
+<!-- Custom Typography & Scrollbar Styles -->
+<style data-purpose="base-typography">
+    body {
+      background-color: #F8FAFC;
+      color: #0F172A;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#F8FAFC] text-[#0F172A] antialiased">
+<!-- BEGIN: MainApplicationContainer -->
+<main class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+<!-- BEGIN: TopProjectHeaderCard -->
+<section class="rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6 shadow-sm" data-purpose="project-header-card">
+<div class="flex flex-col gap-6 lg:flex-row lg:items-center">
+<!-- 16:9 Video Thumbnail -->
+<div class="relative w-full shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 lg:w-72 aspect-video">
+<img alt="PWK – Nongkrong di PWK Duo Bahlul Abis di Framing Sama Gofar" class="h-full w-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuChkNcfOejR4ELH2UDwiG0vErCHpNLgvVhQuk8T3F5t9tEb24K2wKmzmPh_Fkg0-hGtAC-JtpmC8EWFjtFsOmtL-HHpMvcpC9hC80zcEV-15BI042pfkiCLkAA4smG4wfKsWZOnnIjOUQv5rQmV4GTk7xuYdHYU67RWzxG5O8Y_Jnmjf_M6AJz9IrW95epO9HV5cbwynFMZd2gTsuVgIFPXMNr9wNaGR-wejN0lLvU"/>
+<span class="absolute bottom-2 right-2 rounded-md bg-slate-900/80 px-2 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
+            1:19:53
+          </span>
+</div>
+<!-- Project Details & Actions -->
+<div class="flex flex-1 flex-col justify-between space-y-4">
+<div class="space-y-2">
+<!-- Title -->
+<h1 class="font-display text-lg font-bold tracking-tight text-[#0F172A] sm:text-xl">
+              PWK – NONGKRONG DI PWK DUO BAHLUL ABIS DI FRAMING SAMA GOFAR
+            </h1>
+<!-- Metadata -->
+<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#64748B]">
+<span class="inline-flex items-center gap-1.5">
+<svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
+<path d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+                1:19:53
+              </span>
+<span aria-hidden="true">•</span>
+<span class="inline-flex items-center gap-1.5">
+<svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
+<path d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+                id
+              </span>
+<span aria-hidden="true">•</span>
+<span class="font-medium text-slate-700">YouTube/URL</span>
+</div>
+</div>
+<!-- Status & Progress Bar -->
+<div class="space-y-2">
+<div class="flex flex-wrap items-center gap-2.5">
+<span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                Siap
+              </span>
+<p class="text-sm text-[#64748B]">
+                6 kandidat klip siap. Pilih lalu render.
+              </p>
+</div>
+<!-- 100% Complete Progress Bar -->
+<div class="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+<div aria-valuemax="100" aria-valuemin="0" aria-valuenow="100" class="h-full w-full rounded-full bg-gradient-to-r from-teal-500 to-[#4F46E5]" role="progressbar"></div>
+</div>
+</div>
+<!-- Action Buttons -->
+<div class="flex flex-wrap items-center gap-2.5 pt-1">
+<button class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20" type="button">
+<svg class="h-4 w-4 text-amber-500" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
+<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+              Buka folder
+            </button>
+<button class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-rose-600 shadow-sm transition hover:border-rose-200 hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-500/20" type="button">
+<svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
+<path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+              Hapus proyek
+            </button>
+<button class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500/20" type="button">
+<svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
+<path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+              Tutup
+            </button>
+</div>
+</div>
+</div>
+</section>
+<!-- END: TopProjectHeaderCard -->
+<!-- BEGIN: ConfigurationControlsBar -->
+<section class="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-5 shadow-sm space-y-4" data-purpose="configuration-controls">
+<!-- Row 1: Analysis Parameters -->
+<div class="flex flex-wrap items-center gap-4 border-b border-slate-100 pb-4">
+<div class="flex items-center gap-2">
+<label class="text-sm font-medium text-[#64748B]" for="jumlah-klip">Jumlah klip</label>
+<input class="w-20 rounded-lg border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-[#0F172A] focus:border-[#4F46E5] focus:bg-white focus:ring-[#4F46E5]" id="jumlah-klip" type="number" value="6"/>
+</div>
+<div class="flex items-center gap-2">
+<label class="text-sm font-medium text-[#64748B]" for="min-detik">Min detik</label>
+<input class="w-20 rounded-lg border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-[#0F172A] focus:border-[#4F46E5] focus:bg-white focus:ring-[#4F46E5]" id="min-detik" type="number" value="18"/>
+</div>
+<div class="flex items-center gap-2">
+<label class="text-sm font-medium text-[#64748B]" for="max-detik">Max detik</label>
+<input class="w-20 rounded-lg border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-[#0F172A] focus:border-[#4F46E5] focus:bg-white focus:ring-[#4F46E5]" id="max-detik" type="number" value="50"/>
+</div>
+<label class="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+<input class="h-4 w-4 rounded border-slate-300 text-[#4F46E5] focus:ring-[#4F46E5]" type="checkbox"/>
+          pakai LLM
+        </label>
+<button class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20" type="button">
+<svg class="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
+<path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+          Analisis ulang
+        </button>
+<span class="ml-auto text-xs font-medium text-[#64748B] bg-slate-100 px-2.5 py-1 rounded-md">
+          mode: heuristik lokal
+        </span>
+</div>
+<!-- Row 2: Caption, Layout & Render Actions -->
+<div class="flex flex-wrap items-center justify-between gap-4">
+<div class="flex flex-wrap items-center gap-4">
+<div class="flex items-center gap-2">
+<label class="text-sm font-medium text-[#64748B]" for="gaya-caption">Gaya caption</label>
+<select class="rounded-lg border-slate-200 bg-slate-50 py-1.5 pl-3 pr-8 text-sm font-medium text-[#0F172A] focus:border-[#4F46E5] focus:bg-white focus:ring-[#4F46E5]" id="gaya-caption">
+<option selected="">Hormozi</option>
+<option>Minimalist</option>
+<option>Karaoke</option>
+</select>
+</div>
+<div class="flex items-center gap-2">
+<label class="text-sm font-medium text-[#64748B]" for="layout-select">Layout</label>
+<select class="rounded-lg border-slate-200 bg-slate-50 py-1.5 pl-3 pr-8 text-sm font-medium text-[#0F172A] focus:border-[#4F46E5] focus:bg-white focus:ring-[#4F46E5]" id="layout-select">
+<option selected="">Crop penuh 9:16</option>
+<option>Fit + Blur Background</option>
+<option>Split Screen</option>
+</select>
+</div>
+<label class="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+<input checked="" class="h-4 w-4 rounded border-slate-300 text-[#4F46E5] focus:ring-[#4F46E5]" type="checkbox"/>
+            hook overlay
+          </label>
+</div>
+<div class="flex flex-wrap items-center gap-2.5">
+<button class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20" id="btn-select-all" type="button">
+<svg class="h-4 w-4 text-[#4F46E5]" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
+<path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+            Pilih semua
+          </button>
+<button class="inline-flex items-center gap-2 rounded-lg bg-[#4F46E5] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#4338CA] focus:outline-none focus:ring-2 focus:ring-[#4F46E5] focus:ring-offset-2" type="button">
+<svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
+<path d="M13 10V3L4 14h7v7l9-11h-7z" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+            Render terpilih
+          </button>
+</div>
+</div>
+</section>
+<!-- END: ConfigurationControlsBar -->
+<!-- BEGIN: ClipCandidatesGrid -->
+<section class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4" data-purpose="clip-candidates-grid">
+<!-- Clip Card 1 -->
+<article class="group flex flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white transition duration-200 hover:shadow-md">
+<!-- 9:16 Vertical Thumbnail -->
+<div class="relative aspect-[9/16] w-full overflow-hidden bg-slate-100">
+<img alt="Kandidat Klip 1" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAFCW1rXRYKRxMSHFXHfzIFgNISadGQAzrAgzwwa5ZnHbXXG-5BWh7aY1uFQV86DZ67_x1FGHRJ2lkHYpDnpQk7oeElApGVf1IMyWXFUJbMS_GDreM0WSJCI9XYMPOguVL4ANIl9shPmPnsoH2L5OaNaXXsZ5ekpCaCqOCcP-7Khg7QqkuEIEQG-jORlZF7FS8DoOAocUIJ4LHN4f2Qfky61fY1JroUFpnUpgcubYM"/>
+<!-- Top-left Checkbox -->
+<div class="absolute left-3 top-3">
+<input aria-label="Pilih klip 1" checked="" class="clip-checkbox h-5 w-5 cursor-pointer rounded border-white/80 bg-white/90 text-[#4F46E5] shadow-sm focus:ring-[#4F46E5]" type="checkbox"/>
+</div>
+<!-- Bottom-left Timestamp -->
+<span class="absolute bottom-3 left-3 rounded-md bg-slate-900/75 px-2 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
+            5:37 – 6:11
+          </span>
+<!-- Bottom-right Star Score -->
+<span class="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-md bg-amber-500/95 px-2 py-0.5 text-xs font-bold text-white shadow-sm">
+            ★ 87
+          </span>
+</div>
+<!-- Card Body -->
+<div class="flex flex-1 flex-col justify-between p-4 space-y-3">
+<div class="space-y-1.5">
+<h3 class="line-clamp-2 text-sm font-bold text-[#0F172A]">
+              "kamu kamu kamu kamu kamu kamu kamu..."
+            </h3>
+<p class="line-clamp-2 text-xs italic text-[#64748B]">
+              "kamu kamu kamu kamu kamu kamu kamu..."
+            </p>
+<p class="pt-1 text-[11px] font-medium text-slate-400">
+              kata pemicu, ada pertanyaan, kalimat utuh
+            </p>
+</div>
+<!-- Card Footer -->
+<div class="flex items-center justify-between border-t border-slate-100 pt-3">
+<button class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-[#4F46E5]" type="button">
+<svg class="h-3.5 w-3.5 text-amber-500" fill="currentColor" viewbox="0 0 20 20">
+<path clip-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" fill-rule="evenodd"></path>
+</svg>
+              Render
+            </button>
+<span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#4F46E5]">
+              Kandidat
+            </span>
+</div>
+</div>
+</article>
+<!-- Clip Card 2 -->
+<article class="group flex flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white transition duration-200 hover:shadow-md">
+<div class="relative aspect-[9/16] w-full overflow-hidden bg-slate-100">
+<img alt="Kandidat Klip 2" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD3b7qcTzkAZvMgHf0ncupj-lFUwRudu-Clh84lsS2Ywwf99ngfWRejQbqCpHS25b_I1nyRFwEGtqhCRm9hxCvQjE8O1t0SQ0aHEnCAIWOl6HnHBMCk21SeitcXzBe3qmF67QWpZgn03nZwEdTsKjQYz6Pkg7R-jfk4UwOIWrFcjs21sEG8f6s3ieYbMLDvthuR0p7X3jkJToOi5zRcp5BKo4uR8BCfiH7QWpEd9K4"/>
+<div class="absolute left-3 top-3">
+<input aria-label="Pilih klip 2" checked="" class="clip-checkbox h-5 w-5 cursor-pointer rounded border-white/80 bg-white/90 text-[#4F46E5] shadow-sm focus:ring-[#4F46E5]" type="checkbox"/>
+</div>
+<span class="absolute bottom-3 left-3 rounded-md bg-slate-900/75 px-2 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
+            15:31 – 16:04
+          </span>
+<span class="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-md bg-amber-500/95 px-2 py-0.5 text-xs font-bold text-white shadow-sm">
+            ★ 76
+          </span>
+</div>
+<div class="flex flex-1 flex-col justify-between p-4 space-y-3">
+<div class="space-y-1.5">
+<h3 class="line-clamp-2 text-sm font-bold text-[#0F172A]">
+              "..."
+            </h3>
+<p class="line-clamp-2 text-xs italic text-[#64748B]">
+              "Potongan obrolan seru tentang kejadian di lokasi..."
+            </p>
+<p class="pt-1 text-[11px] font-medium text-slate-400">
+              kata pemicu, ada pertanyaan, kalimat utuh
+            </p>
+</div>
+<div class="flex items-center justify-between border-t border-slate-100 pt-3">
+<button class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-[#4F46E5]" type="button">
+<svg class="h-3.5 w-3.5 text-amber-500" fill="currentColor" viewbox="0 0 20 20">
+<path clip-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" fill-rule="evenodd"></path>
+</svg>
+              Render
+            </button>
+<span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#4F46E5]">
+              Kandidat
+            </span>
+</div>
+</div>
+</article>
+<!-- Clip Card 3 -->
+<article class="group flex flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white transition duration-200 hover:shadow-md">
+<div class="relative aspect-[9/16] w-full overflow-hidden bg-slate-100">
+<img alt="Kandidat Klip 3" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB71EV70hoK9WS7g2TMD2jsEerKOJwm2MuABrpcwGQPwODYjdQ6WTirPkPC1lYqe6y849Q1qCi1hU4txOAhydRAwvM2Qo7U631HkZCh6UmRmcE03yX1nm_gyNNjSvvdIkFkGfwHLMuQFKGplLdlDtyxNpIxlOrqQIuUlFA9n7JjRDLETO7tw0MVyvjjsUG3kxdbEhUYGp29yhQAbfIiECBrevfRgVuDRMb7aB1lQ4o"/>
+<div class="absolute left-3 top-3">
+<input aria-label="Pilih klip 3" checked="" class="clip-checkbox h-5 w-5 cursor-pointer rounded border-white/80 bg-white/90 text-[#4F46E5] shadow-sm focus:ring-[#4F46E5]" type="checkbox"/>
+</div>
+<span class="absolute bottom-3 left-3 rounded-md bg-slate-900/75 px-2 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
+            20:14 – 20:50
+          </span>
+<span class="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-md bg-amber-500/95 px-2 py-0.5 text-xs font-bold text-white shadow-sm">
+            ★ 76
+          </span>
+</div>
+<div class="flex flex-1 flex-col justify-between p-4 space-y-3">
+<div class="space-y-1.5">
+<h3 class="line-clamp-2 text-sm font-bold text-[#0F172A]">
+              "Kalau gue yang salah, gimana?"
+            </h3>
+<p class="line-clamp-2 text-xs italic text-[#64748B]">
+              "Kalau gue yang salah, gimana?"
+            </p>
+<p class="pt-1 text-[11px] font-medium text-slate-400">
+              kata pemicu, ada pertanyaan, kalimat utuh
+            </p>
+</div>
+<div class="flex items-center justify-between border-t border-slate-100 pt-3">
+<button class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-[#4F46E5]" type="button">
+<svg class="h-3.5 w-3.5 text-amber-500" fill="currentColor" viewbox="0 0 20 20">
+<path clip-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" fill-rule="evenodd"></path>
+</svg>
+              Render
+            </button>
+<span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#4F46E5]">
+              Kandidat
+            </span>
+</div>
+</div>
+</article>
+<!-- Clip Card 4 -->
+<article class="group flex flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white transition duration-200 hover:shadow-md">
+<div class="relative aspect-[9/16] w-full overflow-hidden bg-slate-100">
+<img alt="Kandidat Klip 4" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC5Zc29_u3Is0pSVu1Vtb--pR0nlpysjpO0Ueqvz207zMZ9amue4HcUAlIl26WHZwz8F9QMQ0hSgXgwaM2sebQv6WDuZHWTeF4Nqf4dIougWW_3trwQu8Fhhb6Csv_qvETMjU4u94JMiLZX2FJ9nddWW4t2p9yUVugnGbyZ7Pw7_rZw0dS7u6IeSua_BbruPs7_bTSb4JuDLyc-3sjLznG_V5AVNqabjenaiKYFjqY"/>
+<div class="absolute left-3 top-3">
+<input aria-label="Pilih klip 4" checked="" class="clip-checkbox h-5 w-5 cursor-pointer rounded border-white/80 bg-white/90 text-[#4F46E5] shadow-sm focus:ring-[#4F46E5]" type="checkbox"/>
+</div>
+<span class="absolute bottom-3 left-3 rounded-md bg-slate-900/75 px-2 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
+            21:23 – 22:01
+          </span>
+<span class="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-md bg-amber-500/95 px-2 py-0.5 text-xs font-bold text-white shadow-sm">
+            ★ 80
+          </span>
+</div>
+<div class="flex flex-1 flex-col justify-between p-4 space-y-3">
+<div class="space-y-1.5">
+<h3 class="line-clamp-2 text-sm font-bold text-[#0F172A]">
+              "...contoh..."
+            </h3>
+<p class="line-clamp-2 text-xs italic text-[#64748B]">
+              "...contoh..."
+            </p>
+<p class="pt-1 text-[11px] font-medium text-slate-400">
+              kata pemicu, ada pertanyaan, ada angka/data
+            </p>
+</div>
+<div class="flex items-center justify-between border-t border-slate-100 pt-3">
+<button class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-[#4F46E5]" type="button">
+<svg class="h-3.5 w-3.5 text-amber-500" fill="currentColor" viewbox="0 0 20 20">
+<path clip-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" fill-rule="evenodd"></path>
+</svg>
+              Render
+            </button>
+<span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#4F46E5]">
+              Kandidat
+            </span>
+</div>
+</div>
+</article>
+<!-- Clip Card 5 -->
+<article class="group flex flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white transition duration-200 hover:shadow-md">
+<div class="relative aspect-[9/16] w-full overflow-hidden bg-slate-100">
+<img alt="Kandidat Klip 5" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDYjt2SFESiDDzJmlwYI1JFFN1mooV6wFKdSd6hJ-Aozj470yfK9PUKjHJv-yS8-7fGlW3K4o1TGqNmNWuffzgBFntPxixp5Q8WooJtUVefwV2mZrTXYLyR2m6HUB_J9JJREzjfxrPggfXcqkEZXJaF97HeMAOjAdotzRQW1DTYFdA2hDzFvgr0JVgsDCG0PKXOj3LtDd66aeRq6s23ljd2Me4rswprxjWXDNwJjfg"/>
+<div class="absolute left-3 top-3">
+<input aria-label="Pilih klip 5" checked="" class="clip-checkbox h-5 w-5 cursor-pointer rounded border-white/80 bg-white/90 text-[#4F46E5] shadow-sm focus:ring-[#4F46E5]" type="checkbox"/>
+</div>
+<span class="absolute bottom-3 left-3 rounded-md bg-slate-900/75 px-2 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
+            36:37 – 37:14
+          </span>
+<span class="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-md bg-amber-500/95 px-2 py-0.5 text-xs font-bold text-white shadow-sm">
+            ★ 82
+          </span>
+</div>
+<div class="flex flex-1 flex-col justify-between p-4 space-y-3">
+<div class="space-y-1.5">
+<h3 class="line-clamp-2 text-sm font-bold text-[#0F172A]">
+              109, 6 bulan banyak 20 .000, 20 .001, udah banyak banyak...
+            </h3>
+<p class="line-clamp-2 text-xs italic text-[#64748B]">
+              "109, 6 bulan banyak 20.000, 20.001,..."
+            </p>
+<p class="pt-1 text-[11px] font-medium text-slate-400">
+              kata pemicu, ada pertanyaan, ada angka/data
+            </p>
+</div>
+<div class="flex items-center justify-between border-t border-slate-100 pt-3">
+<button class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-[#4F46E5]" type="button">
+<svg class="h-3.5 w-3.5 text-amber-500" fill="currentColor" viewbox="0 0 20 20">
+<path clip-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" fill-rule="evenodd"></path>
+</svg>
+              Render
+            </button>
+<span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#4F46E5]">
+              Kandidat
+            </span>
+</div>
+</div>
+</article>
+<!-- Clip Card 6 -->
+<article class="group flex flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white transition duration-200 hover:shadow-md">
+<div class="relative aspect-[9/16] w-full overflow-hidden bg-slate-100">
+<img alt="Kandidat Klip 6" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCkKEtw5nEAfmQ9g01L-2z3nyXOdYmCVkTaBhGqkPrP-iAI1hvktryUhy8V1rc2FVNftywaCqXeZJSJITOkIb80GXjCS72fUUawrcZJ7F3UgMpaL3hWxzNWFinYL0c7wHMdHhEsEV1fSn87EYYXPlC709F5v-Hswb5WIv8uVtqhNLWuBfGO0zOAlza8BC8P8hraVwNFqYf0otUwSy4M2-8IKEU_pXC9UEnfMKL-Pdo"/>
+<div class="absolute left-3 top-3">
+<input aria-label="Pilih klip 6" checked="" class="clip-checkbox h-5 w-5 cursor-pointer rounded border-white/80 bg-white/90 text-[#4F46E5] shadow-sm focus:ring-[#4F46E5]" type="checkbox"/>
+</div>
+<span class="absolute bottom-3 left-3 rounded-md bg-slate-900/75 px-2 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
+            46:50 – 47:24
+          </span>
+<span class="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-md bg-amber-500/95 px-2 py-0.5 text-xs font-bold text-white shadow-sm">
+            ★ 79
+          </span>
+</div>
+<div class="flex flex-1 flex-col justify-between p-4 space-y-3">
+<div class="space-y-1.5">
+<h3 class="line-clamp-2 text-sm font-bold text-[#0F172A]">
+              kamu apa? kamu apa? kamu apa? kamu apa? kamu apa? kamu apa?...
+            </h3>
+<p class="line-clamp-2 text-xs italic text-[#64748B]">
+              "kamu apa? kamu apa? kamu apa? kamu apa?..."
+            </p>
+<p class="pt-1 text-[11px] font-medium text-slate-400">
+              kata pemicu, ada pertanyaan, kalimat utuh
+            </p>
+</div>
+<div class="flex items-center justify-between border-t border-slate-100 pt-3">
+<button class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-[#4F46E5]" type="button">
+<svg class="h-3.5 w-3.5 text-amber-500" fill="currentColor" viewbox="0 0 20 20">
+<path clip-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" fill-rule="evenodd"></path>
+</svg>
+              Render
+            </button>
+<span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#4F46E5]">
+              Kandidat
+            </span>
+</div>
+</div>
+</article>
+</section>
+<!-- END: ClipCandidatesGrid -->
+<!-- BEGIN: FullTranscriptAccordion -->
+<section class="rounded-2xl border border-[#E2E8F0] bg-white shadow-sm overflow-hidden" data-purpose="transcript-accordion">
+<button aria-expanded="false" class="flex w-full items-center justify-between px-5 py-4 text-left text-sm font-semibold text-[#0F172A] transition hover:bg-slate-50" id="transcript-toggle" type="button">
+<span class="inline-flex items-center gap-2.5">
+<svg class="h-4 w-4 text-slate-500 transition-transform duration-200" fill="none" id="transcript-chevron" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
+<path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+          Lihat transkrip lengkap
+        </span>
+<span class="text-xs font-normal text-[#64748B]">Klik untuk membuka</span>
+</button>
+<div class="hidden border-t border-slate-100 bg-slate-50/50 px-5 py-4 text-sm leading-relaxed text-[#64748B]" id="transcript-content">
+<p class="font-mono text-xs text-slate-500">
+          [00:05:37] "kamu kamu kamu kamu kamu kamu kamu..."<br/>
+          [00:15:31] "Potongan obrolan seru tentang kejadian di lokasi..."<br/>
+          [00:20:14] "Kalau gue yang salah, gimana?"<br/>
+          [00:36:37] "109, 6 bulan banyak 20.000, 20.001, udah banyak banyak..."
+        </p>
+</div>
+</section>
+<!-- END: FullTranscriptAccordion -->
+</main>
+<!-- END: MainApplicationContainer -->
+<!-- UI Interactivity Script -->
+<script data-purpose="ui-interactions">
+    // Toggle all clip checkboxes via "Pilih semua" button
+    const selectAllBtn = document.getElementById('btn-select-all');
+    const clipCheckboxes = document.querySelectorAll('.clip-checkbox');
+
+    if (selectAllBtn) {
+      selectAllBtn.addEventListener('click', () => {
+        const allChecked = Array.from(clipCheckboxes).every((cb) => cb.checked);
+        clipCheckboxes.forEach((cb) => {
+          cb.checked = !allChecked;
+        });
+      });
+    }
+
+    // Toggle "Lihat transkrip lengkap" accordion
+    const transcriptToggle = document.getElementById('transcript-toggle');
+    const transcriptContent = document.getElementById('transcript-content');
+    const transcriptChevron = document.getElementById('transcript-chevron');
+
+    if (transcriptToggle && transcriptContent && transcriptChevron) {
+      transcriptToggle.addEventListener('click', () => {
+        const isExpanded = transcriptToggle.getAttribute('aria-expanded') === 'true';
+        transcriptToggle.setAttribute('aria-expanded', String(!isExpanded));
+        transcriptContent.classList.toggle('hidden');
+        transcriptChevron.classList.toggle('rotate-90');
+      });
+    }
+  </script>
+</body></html>
