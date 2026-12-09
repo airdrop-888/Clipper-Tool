@@ -68,19 +68,34 @@ def _read_wav(path: Path):
 
 
 def _segments_stream(audio, model_name: str, device: str, compute_type: str,
-                     language: str | None):
-    common = dict(
-        language=language,
-        beam_size=5,
-        best_of=5,
-        word_timestamps=True,
-        vad_filter=True,
-        vad_parameters={"min_silence_duration_ms": 350},
-        condition_on_previous_text=False,
-        compression_ratio_threshold=2.4,
-        log_prob_threshold=-1.0,
-        no_speech_threshold=0.6,
-    )
+                     language: str | None, permissive: bool = False):
+    if permissive:
+        # Pass kedua: VAD dimatikan & ambang no-speech dinaikkan. Dipakai saat
+        # pass ketat tidak menemukan ucapan (audio pelan, musik, aksen, dsb.).
+        common = dict(
+            language=language,
+            beam_size=5,
+            best_of=5,
+            word_timestamps=True,
+            vad_filter=False,
+            condition_on_previous_text=False,
+            compression_ratio_threshold=2.8,
+            log_prob_threshold=-1.5,
+            no_speech_threshold=0.9,
+        )
+    else:
+        common = dict(
+            language=language,
+            beam_size=5,
+            best_of=5,
+            word_timestamps=True,
+            vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 350},
+            condition_on_previous_text=False,
+            compression_ratio_threshold=2.4,
+            log_prob_threshold=-1.0,
+            no_speech_threshold=0.6,
+        )
     try:
         pipe = _get_batched(model_name, device, compute_type)
         return pipe.transcribe(
@@ -201,22 +216,12 @@ def _fix_timing(segments: list[dict]) -> list[dict]:
     return segments
 
 
-def transcribe(
-    audio_path: Path,
-    duration: float,
-    model_name: str = "small",
-    device: str = "cpu",
-    compute_type: str = "int8",
-    language: str | None = None,
-    progress_cb=None,
-    is_cancelled=None,
-) -> dict:
-    warmup(model_name, device, compute_type)
-    audio = _read_wav(audio_path)
+def _collect_segments(audio, model_name: str, device: str, compute_type: str,
+                      language: str | None, permissive: bool,
+                      duration: float, progress_cb, is_cancelled) -> tuple[list[dict], object]:
     segments_iter, info = _segments_stream(
-        audio, model_name, device, compute_type, language
+        audio, model_name, device, compute_type, language, permissive=permissive
     )
-
     segments: list[dict] = []
     for seg in segments_iter:
         if is_cancelled and is_cancelled():
@@ -240,9 +245,78 @@ def transcribe(
         )
         if progress_cb and duration:
             progress_cb(min(99.0, float(seg.end) / duration * 100.0))
+    return segments, info
+
+
+def _plausible_speech(cleaned: list[dict], info) -> bool:
+    """Filter hasil pass permisif supaya halusinasi Whisper tidak lolos.
+
+    Saat VAD dimatikan pada audio musik/diam, Whisper bisa "mengarang" teks
+    multi-bahasa. Deteksi: bahasa tidak yakin, banyak karakter non-huruf, atau
+    teks sangat berulang.
+    """
+    if not cleaned:
+        return False
+    lp = float(getattr(info, "language_probability", 0.0) or 0.0)
+    if lp and lp < 0.6:
+        return False
+    text = " ".join(s.get("text", "") for s in cleaned)
+    chars = [c for c in text if not c.isspace()]
+    if not chars:
+        return False
+    letters = sum(1 for c in chars if c.isalpha())
+    if letters / len(chars) < 0.7:
+        return False
+    if is_repetitive(text):
+        return False
+    return True
+
+
+SR = 16000
+PROBE_SECONDS = 90
+
+
+def transcribe(
+    audio_path: Path,
+    duration: float,
+    model_name: str = "small",
+    device: str = "cpu",
+    compute_type: str = "int8",
+    language: str | None = None,
+    progress_cb=None,
+    is_cancelled=None,
+) -> dict:
+    warmup(model_name, device, compute_type)
+    audio = _read_wav(audio_path)
+
+    segments, info = _collect_segments(
+        audio, model_name, device, compute_type, language, False,
+        duration, progress_cb, is_cancelled,
+    )
+    cleaned = _fix_timing(_resegment(_sanitize(segments)))
+
+    if not cleaned:
+        # Pass ketat kosong (audio pelan / musik / aksen). Cek cuplikan singkat
+        # dengan VAD mati dulu supaya video musik tidak diproses ulang penuh.
+        probe = audio[: SR * PROBE_SECONDS]
+        probe_dur = min(PROBE_SECONDS, duration) if duration else len(probe) / SR
+        segs_p, info_p = _collect_segments(
+            probe, model_name, device, compute_type, language, True,
+            probe_dur, None, is_cancelled,
+        )
+        cleaned_p = _fix_timing(_resegment(_sanitize(segs_p)))
+
+        if _plausible_speech(cleaned_p, info_p):
+            # Ada ucapan di cuplikan → jalankan pass permisif penuh.
+            segments2, info2 = _collect_segments(
+                audio, model_name, device, compute_type, language, True,
+                duration, progress_cb, is_cancelled,
+            )
+            cleaned2 = _fix_timing(_resegment(_sanitize(segments2)))
+            if _plausible_speech(cleaned2, info2):
+                segments, info, cleaned = segments2, info2, cleaned2
 
     full_text = " ".join(s["text"] for s in segments).strip()
-    cleaned = _fix_timing(_resegment(_sanitize(segments)))
     return {
         "language": getattr(info, "language", language or "auto"),
         "language_probability": round(float(getattr(info, "language_probability", 0.0) or 0.0), 3),

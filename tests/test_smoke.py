@@ -17,6 +17,7 @@ from core.config import (
 from core.errors import friendly_error
 from core.split import plan_split
 from core.subtitles import build_ass, build_srt, build_vtt
+from core.transcribe import _plausible_speech
 
 WORDS = [
     {"word": "halo", "start": 0.0, "end": 0.5},
@@ -139,6 +140,32 @@ class SplitPlannerTest(unittest.TestCase):
         self.assertEqual(len(parts), 3)
         self.assertAlmostEqual(parts[0][0], 30.0)
         self.assertAlmostEqual(parts[-1][1], 60.0)
+
+
+class SpeechGateTest(unittest.TestCase):
+    """Gate penolak halusinasi Whisper pada pass permisif."""
+
+    class _Info:
+        def __init__(self, lp: float) -> None:
+            self.language_probability = lp
+
+    def _segs(self, text: str) -> list[dict]:
+        return [{"start": 0.0, "end": 2.0, "text": text, "words": []}]
+
+    def test_accepts_confident_latin_speech(self) -> None:
+        ok = _plausible_speech(self._segs("ini contoh kalimat yang wajar"), self._Info(0.95))
+        self.assertTrue(ok)
+
+    def test_rejects_low_language_confidence(self) -> None:
+        ok = _plausible_speech(self._segs("අපි කරසය කර් පිරතිම"), self._Info(0.47))
+        self.assertFalse(ok)
+
+    def test_rejects_symbol_garbage(self) -> None:
+        ok = _plausible_speech(self._segs("༼ ༼ ༼ ༼ ༼ 2 .5 km 3. 1ve"), self._Info(0.95))
+        self.assertFalse(ok)
+
+    def test_rejects_empty(self) -> None:
+        self.assertFalse(_plausible_speech([], self._Info(0.99)))
 
 
 class OverlayTest(unittest.TestCase):

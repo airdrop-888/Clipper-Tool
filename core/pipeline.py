@@ -303,7 +303,13 @@ class Pipeline:
                 is_cancelled=lambda: self._cancelled(job_id),
             )
             if not transcript["segments"]:
-                raise MediaError("Tidak ada ucapan yang terdeteksi di video ini.")
+                # Tidak ada ucapan (mis. video musik). Bukan error: video tetap
+                # bisa dipotong & dirender lewat Potong otomatis.
+                self.store.update(
+                    job_id, status="ready", progress=100, clips=[], sections={},
+                    analysis_mode=None, error=None,
+                    message="Tidak ada ucapan yang terdeteksi. Pakai Potong otomatis untuk membagi video.")
+                return
             self._check(job_id)
 
             self._progress(job_id, 78, "Menganalisis momen viral...")

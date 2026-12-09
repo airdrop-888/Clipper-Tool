@@ -497,7 +497,8 @@ function updateDetail(job) {
   $("#configCard").classList.toggle("hidden", !job.transcript && clips.length === 0);
 
   const sig = clips.map(c => `${c.id}:${c.status}:${c.file || ""}:${c.start}:${c.preview || ""}`).join("|")
-    + `#${hasTranscript ? job.transcript.segments.length : 0}:${(job.transcript?.text || "").length}`;
+    + `#${hasTranscript ? job.transcript.segments.length : 0}:${(job.transcript?.text || "").length}`
+    + `@${job.status}:${job.error ? 1 : 0}`;
   if (sig !== STATE.clipSig) {
     STATE.clipSig = sig;
     const ids = clips.map(c => c.id);
@@ -656,11 +657,31 @@ function buildClips(job, clips) {
   const grid = $("#clipGrid");
   if (!grid) return;
   if (!clips.length) {
+    const failed = job.status === "error";
+    const note = `${job.error || ""} ${job.message || ""}`;
+    const noSpeech = /ucapan/i.test(note) && !job.transcript;
+    const dur = Number(job.source?.duration) || 0;
+    const title = noSpeech ? "Tidak ada ucapan terdeteksi"
+      : failed ? "Proses gagal"
+      : ACTIVE.has(job.status) ? "Sedang memproses" : "Belum ada kandidat";
+    let desc;
+    if (noSpeech) {
+      desc = "Video ini tidak punya ucapan untuk dianalisis (mungkin musik atau tanpa narasi). "
+        + "Video tetap bisa dipotong &amp; dirender dengan <b>Potong otomatis</b>.";
+    } else if (failed) {
+      desc = "Cek pesan error di bagian atas proyek.";
+    } else if (ACTIVE.has(job.status)) {
+      desc = "Momen viral akan muncul di sini setelah transkrip selesai.";
+    } else {
+      desc = "Jalankan analisis ulang untuk mencari kandidat klip.";
+    }
+    const splitBtn = (noSpeech && dur)
+      ? `<button class="btn primary" type="button" data-act="splitopen" style="margin-top:14px">${icon("scissors")} Potong otomatis</button>`
+      : "";
     grid.innerHTML = `<div class="empty" style="grid-column:1/-1">
-      <div class="empty-icon">${icon("film")}</div>
-      <h3>${job.status === "error" ? "Proses gagal" : ACTIVE.has(job.status) ? "Sedang memproses" : "Belum ada kandidat"}</h3>
-      <p>${job.status === "error" ? "Cek pesan error di bagian atas proyek." :
-        ACTIVE.has(job.status) ? "Momen viral akan muncul di sini setelah transkrip selesai." : "Jalankan analisis ulang untuk mencari kandidat klip."}</p>
+      <div class="empty-icon">${icon(failed ? "x" : "film")}</div>
+      <h3>${title}</h3>
+      <p>${desc}</p>${splitBtn}
     </div>`;
     return;
   }

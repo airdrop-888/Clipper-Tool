@@ -339,6 +339,16 @@ Transkrip lama mungkin terkena halusinasi Whisper. Buka proyek →
 </details>
 
 <details>
+<summary><b>Video musik / tanpa ucapan → tidak ada klip</b></summary>
+
+Kalau video tidak punya narasi (musik, montage, rekaman layar), transkripsi tidak
+menemukan ucapan. Proyek tetap **Siap** — klik **Potong otomatis** untuk membagi
+video jadi beberapa bagian, lalu render seperti biasa. ClipForge juga otomatis
+menolak "halusinasi" Whisper (teks karangan) pada audio tanpa ucapan, jadi kamu
+tidak akan mendapat caption asal-asalan.
+</details>
+
+<details>
 <summary><b>Klip terasa salah potong</b></summary>
 
 Ubah durasi min/maks lalu **Analisis ulang**, atau aktifkan LLM. Kamu juga bisa
