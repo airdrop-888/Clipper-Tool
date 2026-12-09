@@ -6,8 +6,14 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .analyze import analyze
-from .config import CAPTION_PRESETS, DATA_DIR, load_settings
+from .analyze import _pick_hook, _title_from, analyze
+from .config import (
+    CAPTION_PRESETS,
+    DATA_DIR,
+    load_settings,
+    sanitize_audio_cfg,
+    sanitize_overlays,
+)
 from .errors import friendly_error, log_exception
 from .framing import speaker_crop_points
 from .media import (
@@ -22,6 +28,7 @@ from .media import (
     rms_per_second,
 )
 from .render import render_clip
+from .split import plan_split
 from .store import JobStore
 from .textfix import (
     clean_text,
@@ -157,6 +164,10 @@ class Pipeline:
     def submit_retranscribe(self, job_id: str) -> None:
         """Transkrip ulang audio yang sudah tersimpan dengan decoder lebih akurat."""
         self.pool.submit(self._run_retranscribe, job_id)
+
+    def submit_split(self, job_id: str, opts: dict) -> None:
+        """Potong otomatis: bagi video jadi beberapa klip (durasi/jumlah)."""
+        self.pool.submit(self._run_split, job_id, opts)
 
     def submit_previews(self, job_id: str) -> None:
         """Buat thumbnail per klip di background (tidak menahan status ready)."""
@@ -512,6 +523,90 @@ class Pipeline:
             finally:
                 self._clear_cancel(job_id)
 
+    def _run_split(self, job_id: str, opts: dict) -> None:
+        """Buat ulang daftar klip dari potong-otomatis (bagi video)."""
+        lock = self._lock_for(job_id)
+        if not lock.acquire(blocking=False):
+            self.store.update(job_id, message="Proses lain sedang berjalan. Tunggu sebentar.")
+            return
+        try:
+            job = self.store.get(job_id)
+            if not job:
+                return
+            src = job.get("source") or {}
+            duration = float(src.get("duration") or 0.0)
+            if duration <= 0:
+                raise MediaError("Durasi video tidak diketahui.")
+
+            mode = str(opts.get("mode") or "duration").lower()
+            if mode not in {"duration", "count"}:
+                mode = "duration"
+            try:
+                value = float(opts.get("value"))
+            except (TypeError, ValueError):
+                value = 15.0 if mode == "duration" else 4.0
+
+            start = 0.0
+            end = duration
+            if str(opts.get("ref") or "video").lower() == "clip" and opts.get("clip_id"):
+                base = next((c for c in job.get("clips", [])
+                             if c.get("id") == opts["clip_id"]), None)
+                if base:
+                    start = max(0.0, float(base.get("start") or 0.0))
+                    end = min(duration, float(base.get("end") or duration))
+
+            parts = plan_split(duration, mode, value, start, end)
+            if not parts:
+                raise MediaError(
+                    "Tidak bisa memotong dengan pengaturan itu. Coba durasi/jumlah lain.")
+
+            segments = (job.get("transcript") or {}).get("segments", [])
+            clips: list[dict] = []
+            for i, (s, e) in enumerate(parts):
+                segs = [x for x in segments if x["end"] > s and x["start"] < e]
+                text = clean_text(" ".join(str(x.get("text") or "") for x in segs))
+                title = (_title_from(text) if text else "") or f"Bagian {i + 1}"
+                clips.append({
+                    "id": f"clip_{i + 1}",
+                    "start": round(s, 3),
+                    "end": round(e, 3),
+                    "title": title,
+                    "hook": _pick_hook(segs) if segs else "",
+                    "score": None,
+                    "reason": "potong otomatis",
+                    "source": "split",
+                    "status": "candidate",
+                    "file": None,
+                    "thumb": None,
+                    "preview": None,
+                    "error": None,
+                    "overlays": [],
+                    "audio": {"file": "", "volume": 35, "replace": False},
+                })
+
+            job_dir = DATA_DIR / "jobs" / job_id
+            for sub in ("clips", "work", "previews"):
+                shutil.rmtree(job_dir / sub, ignore_errors=True)
+            for stale in (job_dir / "source").glob("section_*"):
+                try:
+                    stale.unlink()
+                except OSError:
+                    pass
+            (job_dir / "clips.zip").unlink(missing_ok=True)
+
+            self.store.update(
+                job_id, clips=clips, sections={}, status="ready", progress=100,
+                analysis_mode="split", error=None,
+                message=f"{len(clips)} bagian siap. Atur lalu klik render.")
+            self.submit_previews(job_id)
+        except MediaError as exc:
+            self.store.update(job_id, message=str(exc))
+        except Exception as exc:
+            log_exception(f"split {job_id}", exc)
+            self.store.update(job_id, message=f"Gagal memotong video: {friendly_error(exc)}")
+        finally:
+            lock.release()
+
     def _run_previews(self, job_id: str) -> None:
         """Ambil frame per klip tanpa mengunduh video penuh.
 
@@ -746,6 +841,10 @@ class Pipeline:
                 if key in patch:
                     value = str(patch.get(key) or "").strip()
                     fields[key] = value[:limit]
+            if "overlays" in patch:
+                fields["overlays"] = sanitize_overlays(patch.get("overlays"))
+            if "audio" in patch:
+                fields["audio"] = sanitize_audio_cfg(patch.get("audio"))
             self.store.patch_clip(job_id, clip_id, **fields)
 
             job_dir = DATA_DIR / "jobs" / job_id
@@ -775,6 +874,44 @@ class Pipeline:
             updated = self.store.get(job_id) or {}
             return next((c for c in updated.get("clips", [])
                          if c.get("id") == clip_id), {})
+        finally:
+            lock.release()
+
+    def delete_clip(self, job_id: str, clip_id: str) -> dict:
+        """Hapus satu klip (beserta hasil render & cache-nya)."""
+        lock = self._lock_for(job_id)
+        if not lock.acquire(blocking=False):
+            raise MediaError("Proses sedang berjalan. Tunggu selesai dulu.")
+        try:
+            job = self.store.get(job_id)
+            if not job:
+                raise MediaError("Job tidak ditemukan.")
+            all_clips = list(job.get("clips") or [])
+            clips = [c for c in all_clips if c.get("id") != clip_id]
+            if len(clips) == len(all_clips):
+                raise MediaError("Klip tidak ditemukan.")
+
+            job_dir = DATA_DIR / "jobs" / job_id
+            for stale in (job_dir / "clips" / f"{clip_id}.mp4",
+                          job_dir / "clips" / f"{clip_id}.jpg",
+                          job_dir / "previews" / f"{clip_id}.jpg"):
+                try:
+                    stale.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            shutil.rmtree(job_dir / "work" / clip_id, ignore_errors=True)
+            for stale in (job_dir / "source").glob(f"section_{clip_id}.*"):
+                try:
+                    stale.unlink()
+                except OSError:
+                    pass
+            (job_dir / "clips.zip").unlink(missing_ok=True)
+
+            sections = dict(job.get("sections") or {})
+            sections.pop(clip_id, None)
+            self.store.update(job_id, clips=clips, sections=sections,
+                              message=f"Klip dihapus. {len(clips)} klip tersisa.")
+            return {"ok": True, "clip_count": len(clips)}
         finally:
             lock.release()
 

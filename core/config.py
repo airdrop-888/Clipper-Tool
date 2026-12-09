@@ -206,6 +206,72 @@ def _safe_relative(value: str) -> str:
     return "/".join(parts)
 
 
+OVERLAY_POSITIONS = {
+    "top-left", "top-center", "top-right",
+    "middle-left", "middle-center", "middle-right",
+    "bottom-left", "bottom-center", "bottom-right",
+}
+AUDIO_REL_PREFIX = "assets/audio/"
+
+
+def _color(value, default: str = "FFFFFF") -> str:
+    text = str(value or "").strip().lstrip("#").upper()
+    if len(text) == 3 and all(c in "0123456789ABCDEF" for c in text):
+        text = "".join(c * 2 for c in text)
+    if len(text) == 6 and all(c in "0123456789ABCDEF" for c in text):
+        return text
+    return default
+
+
+def sanitize_overlays(value) -> list[dict]:
+    """Validasi teks overlay manual per klip (posisi, waktu, warna, ukuran)."""
+    out: list[dict] = []
+    if not isinstance(value, list):
+        return out
+    for raw in value[:24]:
+        if not isinstance(raw, dict):
+            continue
+        text = _text(raw.get("text"), "", 200)
+        if not text:
+            continue
+        try:
+            start = float(raw.get("start", 0) or 0)
+            end = float(raw.get("end", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        if start != start or end != end:  # NaN guard
+            continue
+        start = max(0.0, min(7200.0, start))
+        end = max(0.0, min(7200.0, end))
+        if end <= start:
+            end = start + 1.0
+        out.append({
+            "text": text,
+            "start": round(start, 2),
+            "end": round(end, 2),
+            "pos": _one_of(raw.get("pos"), OVERLAY_POSITIONS, "bottom-center"),
+            "size": _int_in(raw.get("size"), 52, 20, 160),
+            "color": _color(raw.get("color"), "FFFFFF"),
+            "bold": _bool(raw.get("bold"), True),
+        })
+    return out
+
+
+def sanitize_audio_cfg(value) -> dict:
+    """Validasi audio latar klip (musik) + volume + mode ganti suara asli."""
+    default = {"file": "", "volume": 35, "replace": False}
+    if not isinstance(value, dict):
+        return dict(default)
+    rel = _safe_relative(value.get("file") or "")
+    if rel and not rel.startswith(AUDIO_REL_PREFIX):
+        rel = ""
+    return {
+        "file": rel,
+        "volume": _int_in(value.get("volume"), default["volume"], 0, 200),
+        "replace": _bool(value.get("replace"), False),
+    }
+
+
 def sanitize_render_cfg(cfg: dict) -> dict:
     """Batasi nilai render agar payload aneh tidak merusak ffmpeg."""
     base = DEFAULT_SETTINGS["render"]

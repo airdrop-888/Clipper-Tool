@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import uuid
 import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -22,6 +23,7 @@ from core.config import (
 from core.media import MediaError
 from core.pipeline import Pipeline
 from core.render import clip_words
+from core.split import plan_split
 from core.store import JobStore
 from core.subtitles import build_srt, build_vtt
 
@@ -32,6 +34,9 @@ UPLOAD_EXTS = {
     ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".flv", ".wmv", ".ts",
     ".mp3", ".m4a", ".wav", ".flac", ".ogg", ".aac", ".opus",
 }
+AUDIO_EXTS = {".mp3", ".m4a", ".wav", ".flac", ".ogg", ".aac", ".opus"}
+AUDIO_DIR = DATA_DIR / "assets" / "audio"
+MAX_AUDIO_MB = max(1, int(os.environ.get("CLIPFORGE_MAX_AUDIO_MB", "64")))
 MAX_UPLOAD_MB = max(1, int(os.environ.get("CLIPFORGE_MAX_UPLOAD_MB", "4096")))
 
 
@@ -108,6 +113,23 @@ def _find_clip(job: dict, clip_id: str) -> dict:
 def _slug(text: str, fallback: str) -> str:
     base = re.sub(r"[^\w-]+", "-", str(text or "").lower()).strip("-")[:60]
     return base or fallback
+
+
+def _audio_item(path: Path) -> dict:
+    rel = path.relative_to(DATA_DIR).as_posix()
+    return {
+        "name": path.name,
+        "file": rel,
+        "url": "/media/" + rel,
+        "size": path.stat().st_size,
+    }
+
+
+def _audio_files() -> list[Path]:
+    if not AUDIO_DIR.exists():
+        return []
+    return sorted((p for p in AUDIO_DIR.iterdir() if p.is_file()),
+                  key=lambda p: p.stat().st_mtime, reverse=True)
 
 
 @app.get("/")
@@ -255,6 +277,52 @@ def render(job_id: str, payload: dict = Body(...)):
     cfg = sanitize_render_cfg({**defaults, **{k: v for k, v in payload.items() if k != "clip_ids"}})
     pipeline.submit_render(job_id, clips, cfg)
     return {"ok": True, "count": len(clips)}
+
+
+@app.post("/api/jobs/{job_id}/split")
+def split_job(job_id: str, payload: dict = Body(...)):
+    """Potong otomatis: bagi video jadi beberapa klip (mode durasi / jumlah)."""
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    if job.get("status") in ACTIVE_STATES:
+        raise HTTPException(400, "Proses masih berjalan. Tunggu selesai dulu.")
+    duration = float((job.get("source") or {}).get("duration") or 0.0)
+    if duration <= 0:
+        raise HTTPException(400, "Durasi video tidak diketahui.")
+
+    mode = str(payload.get("mode") or "duration").lower()
+    if mode not in {"duration", "count"}:
+        mode = "duration"
+    try:
+        value = float(payload.get("value"))
+    except (TypeError, ValueError):
+        value = 15.0 if mode == "duration" else 4.0
+
+    start, end = 0.0, duration
+    if str(payload.get("ref") or "video").lower() == "clip" and payload.get("clip_id"):
+        base = _find_clip(job, str(payload["clip_id"]))
+        start = max(0.0, float(base.get("start") or 0.0))
+        end = min(duration, float(base.get("end") or duration))
+
+    parts = plan_split(duration, mode, value, start, end)
+    if not parts:
+        raise HTTPException(
+            400, "Tidak bisa memotong dengan pengaturan itu. Coba durasi atau jumlah lain.")
+    pipeline.submit_split(job_id, {**payload, "mode": mode, "value": value})
+    return {"ok": True, "parts": len(parts)}
+
+
+@app.delete("/api/jobs/{job_id}/clips/{clip_id}")
+def delete_clip(job_id: str, clip_id: str):
+    """Hapus satu klip beserta hasil render-nya."""
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    try:
+        return pipeline.delete_clip(job_id, clip_id)
+    except MediaError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.patch("/api/jobs/{job_id}/clips/{clip_id}")
@@ -435,6 +503,54 @@ def delete_logo():
         except OSError:
             pass
     pipeline.update_settings({"render": {"watermark_image": ""}})
+    return {"ok": True}
+
+
+@app.get("/api/assets/audio")
+def list_audio():
+    return {"items": [_audio_item(p) for p in _audio_files()]}
+
+
+@app.post("/api/assets/audio")
+async def upload_audio(file: UploadFile = File(...)):
+    ext = Path(file.filename or "audio.mp3").suffix.lower()
+    if ext not in AUDIO_EXTS:
+        raise HTTPException(400, "Format audio tidak didukung (MP3, M4A, WAV, FLAC, OGG, AAC, OPUS).")
+    AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    stem = _slug(Path(file.filename or "audio").stem[:40], "musik")
+    target = AUDIO_DIR / f"{stem}-{uuid.uuid4().hex[:8]}{ext}"
+    limit = MAX_AUDIO_MB * 1024 * 1024
+    size = 0
+    try:
+        with target.open("wb") as fh:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > limit:
+                    raise HTTPException(413, f"Audio terlalu besar (maks {_fmt_limit(MAX_AUDIO_MB)}).")
+                fh.write(chunk)
+        if size == 0:
+            raise HTTPException(400, "File audio kosong.")
+    except HTTPException:
+        target.unlink(missing_ok=True)
+        raise
+    except Exception as exc:
+        target.unlink(missing_ok=True)
+        raise HTTPException(500, f"Gagal menyimpan audio: {exc}") from exc
+    return {"ok": True, "item": _audio_item(target)}
+
+
+@app.delete("/api/assets/audio/{name}")
+def delete_audio(name: str):
+    safe = re.sub(r"[^\w.\-]+", "", name)
+    if not safe or safe != name:
+        raise HTTPException(400, "Nama file tidak valid.")
+    target = AUDIO_DIR / safe
+    if not target.exists() or not target.is_file():
+        raise HTTPException(404, "Audio tidak ditemukan.")
+    try:
+        target.unlink()
+    except OSError as exc:
+        raise HTTPException(500, str(exc)) from exc
     return {"ok": True}
 
 

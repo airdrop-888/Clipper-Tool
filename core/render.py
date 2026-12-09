@@ -129,8 +129,8 @@ def _filter_graph(layout: str, width: int, height: int, fps: int,
 
 
 def _logo_overlay(width: int, height: int, logo_path: Path,
-                  cfg: dict) -> str:
-    """Rantai filter overlay logo (input 1) di atas video berlabel [vb]."""
+                  cfg: dict, logo_idx: int = 1) -> str:
+    """Rantai filter overlay logo (input `logo_idx`) di atas video berlabel [vb]."""
     try:
         ratio = float(cfg.get("logo_scale", 0.16))
     except (TypeError, ValueError):
@@ -148,9 +148,26 @@ def _logo_overlay(width: int, height: int, logo_path: Path,
     }
     x, y = edges.get(pos, edges["top-right"])
     return (
-        f";[1:v]scale={logo_w}:-1:flags=lanczos[lg];"
+        f";[{logo_idx}:v]scale={logo_w}:-1:flags=lanczos[lg];"
         f"[vb][lg]overlay={x}:{y}:eof_action=repeat[v]"
     )
+
+
+def _resolve_music(clip: dict) -> Path | None:
+    """Path audio latar klip bila ada & valid (harus di dalam data/assets/audio)."""
+    cfg = clip.get("audio") or {}
+    if not isinstance(cfg, dict):
+        return None
+    rel = str(cfg.get("file") or "").strip().replace("\\", "/")
+    if not rel or ".." in rel.split("/"):
+        return None
+    root = (DATA_DIR / "assets" / "audio").resolve()
+    cand = (DATA_DIR / rel).resolve()
+    try:
+        cand.relative_to(root)
+    except ValueError:
+        return None
+    return cand if cand.exists() and cand.is_file() else None
 
 
 def render_clip(job: dict, clip: dict, render_cfg: dict, on_progress=None,
@@ -195,6 +212,10 @@ def render_clip(job: dict, clip: dict, render_cfg: dict, on_progress=None,
         if hook and (is_junk_text(hook) or is_repetitive(hook)):
             hook = None
 
+    overlays = clip.get("overlays") or []
+    if not isinstance(overlays, list):
+        overlays = []
+
     wm_text = clean_text(str(render_cfg.get("watermark_text") or ""))
     watermark = None
     if wm_text:
@@ -215,7 +236,7 @@ def render_clip(job: dict, clip: dict, render_cfg: dict, on_progress=None,
 
     ass_text = build_ass(
         words, duration, preset, width, height,
-        hook=hook, watermark=watermark,
+        hook=hook, watermark=watermark, overlays=overlays,
     )
     ass_path = work_dir / "sub.ass"
     ass_path.write_text(ass_text, encoding="utf-8")
@@ -241,7 +262,7 @@ def render_clip(job: dict, clip: dict, render_cfg: dict, on_progress=None,
     def make_poster() -> bool:
         poster_ass = build_ass(
             words, duration, preset, width, height,
-            hook=hook, watermark=watermark, captions=False,
+            hook=hook, watermark=watermark, captions=False, overlays=overlays,
         )
         (work_dir / "poster.ass").write_text(poster_ass, encoding="utf-8")
         pgraph = _filter_graph(layout, width, height, fps, crop_x, crop_y,
@@ -270,17 +291,47 @@ def render_clip(job: dict, clip: dict, render_cfg: dict, on_progress=None,
 
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
            "-ss", f"{start:.3f}", "-t", f"{duration:.3f}", "-i", str(source)]
+    logo_idx = None
     if logo_path:
+        logo_idx = 1
         cmd += ["-i", str(logo_path)]
 
+    music_path = _resolve_music(clip)
+    music_cfg = clip.get("audio") if isinstance(clip.get("audio"), dict) else {}
+    music_idx = (logo_idx + 1) if logo_idx else 1
+    if music_path:
+        cmd += ["-stream_loop", "-1", "-i", str(music_path)]
+
     has_audio = bool(job["source"].get("has_audio", True))
-    if has_audio:
+    want_audio = has_audio or bool(music_path)
+    if music_path:
+        try:
+            vol = float(music_cfg.get("volume", 35))
+        except (TypeError, ValueError):
+            vol = 35.0
+        vol = min(2.0, max(0.0, vol / 100.0))
+        replace = bool(music_cfg.get("replace"))
+        music_in = f"[{music_idx}:a]" if music_idx else "[1:a]"
+        if has_audio and not replace:
+            graph += (
+                f";{music_in}volume={vol:.4f},atrim=0:{duration:.3f},"
+                f"asetpts=PTS-STARTPTS[mt];"
+                f"[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[voice];"
+                f"[voice][mt]amix=inputs=2:duration=first:dropout_transition=0:"
+                f"normalize=0[a]"
+            )
+        else:
+            graph += (
+                f";{music_in}volume={vol:.4f},atrim=0:{duration:.3f},"
+                f"asetpts=PTS-STARTPTS[a]"
+            )
+    elif has_audio:
         graph += (
             f";[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]"
         )
 
     cmd += ["-filter_complex", graph, "-map", "[v]"]
-    if has_audio:
+    if want_audio:
         cmd += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
     cmd += [
         "-c:v", "libx264", "-preset", "veryfast", "-crf", str(render_cfg.get("crf", 20)),

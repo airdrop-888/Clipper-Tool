@@ -10,9 +10,12 @@ from core.config import (
     CAPTION_PRESETS,
     DEFAULT_SETTINGS,
     _sanitize_settings,
+    sanitize_audio_cfg,
+    sanitize_overlays,
     sanitize_render_cfg,
 )
 from core.errors import friendly_error
+from core.split import plan_split
 from core.subtitles import build_ass, build_srt, build_vtt
 
 WORDS = [
@@ -97,6 +100,86 @@ class SubtitleTest(unittest.TestCase):
         self.assertNotIn("dunia", ass.lower())
         # Tidak ada event caption (layer 0) sama sekali.
         self.assertNotIn("Dialogue: 0,", ass)
+
+
+class SplitPlannerTest(unittest.TestCase):
+    def test_count_mode_is_contiguous(self) -> None:
+        parts = plan_split(60.0, "count", 4)
+        self.assertEqual(len(parts), 4)
+        self.assertAlmostEqual(parts[0][0], 0.0)
+        self.assertAlmostEqual(parts[-1][1], 60.0)
+        for a, b in zip(parts, parts[1:]):
+            self.assertAlmostEqual(a[1], b[0])
+
+    def test_duration_mode(self) -> None:
+        parts = plan_split(60.0, "duration", 15)
+        self.assertEqual(len(parts), 4)
+        for s, e in parts:
+            self.assertAlmostEqual(e - s, 15.0)
+
+    def test_duration_absorbs_short_tail(self) -> None:
+        parts = plan_split(61.0, "duration", 15)
+        self.assertEqual(len(parts), 4)
+        self.assertAlmostEqual(parts[-1][1], 61.0)
+        self.assertGreaterEqual(parts[-1][1] - parts[-1][0], 1.5)
+
+    def test_count_reduces_when_too_short(self) -> None:
+        parts = plan_split(5.0, "count", 50)
+        self.assertLessEqual(len(parts), 5)
+        self.assertTrue(all(e - s >= 1.5 for s, e in parts))
+
+    def test_invalid_inputs(self) -> None:
+        self.assertEqual(plan_split(0, "duration", 15), [])
+        self.assertEqual(plan_split(-4, "count", 3), [])
+        self.assertEqual(plan_split(30, "count", 0), [])
+        self.assertEqual(plan_split(30, "duration", 0.5), [])
+
+    def test_range_subset(self) -> None:
+        parts = plan_split(120.0, "duration", 10, start=30.0, end=60.0)
+        self.assertEqual(len(parts), 3)
+        self.assertAlmostEqual(parts[0][0], 30.0)
+        self.assertAlmostEqual(parts[-1][1], 60.0)
+
+
+class OverlayTest(unittest.TestCase):
+    def test_sanitize_clamps(self) -> None:
+        ov = sanitize_overlays([{
+            "text": " promo ", "start": -5, "end": "1e999", "size": 9999,
+            "color": "zz", "pos": "nope", "bold": "yes",
+        }])
+        self.assertEqual(len(ov), 1)
+        self.assertEqual(ov[0]["start"], 0.0)
+        self.assertEqual(ov[0]["end"], 7200.0)
+        self.assertEqual(ov[0]["size"], 160)
+        self.assertEqual(ov[0]["color"], "FFFFFF")
+        self.assertEqual(ov[0]["pos"], "bottom-center")
+        self.assertTrue(ov[0]["bold"])
+
+    def test_sanitize_drops_junk(self) -> None:
+        self.assertEqual(sanitize_overlays("bukan list"), [])
+        self.assertEqual(sanitize_overlays([{"text": ""}]), [])
+        self.assertEqual(sanitize_overlays([{"text": "x", "start": "nan", "end": 1}]), [])
+
+    def test_overlay_event_in_ass(self) -> None:
+        preset = CAPTION_PRESETS[DEFAULT_SETTINGS["render"]["preset"]]
+        ass = build_ass(
+            WORDS, 4.0, preset, 1080, 1920,
+            overlays=[{"text": "Promo", "start": 0.5, "end": 3.0,
+                       "pos": "top-center", "size": 60, "color": "#ff0000",
+                       "bold": True}],
+        )
+        self.assertIn("Dialogue: 3,", ass)
+        self.assertIn("\\an8", ass)
+        self.assertIn("&H000000FF", ass)
+        self.assertIn("PROMO", ass)
+
+    def test_audio_cfg(self) -> None:
+        good = sanitize_audio_cfg({"file": "assets/audio/x.mp3", "volume": 500, "replace": 1})
+        self.assertEqual(good["file"], "assets/audio/x.mp3")
+        self.assertEqual(good["volume"], 200)
+        self.assertFalse(good["replace"])
+        self.assertEqual(sanitize_audio_cfg({"file": "../../etc/passwd"})["file"], "")
+        self.assertEqual(sanitize_audio_cfg({"file": "assets/logo.png"})["file"], "")
 
 
 if __name__ == "__main__":

@@ -14,9 +14,21 @@ WM_ALIGN = {
     "bottom-right": 3,
 }
 
+OV_ALIGN = {
+    "top-left": 7,
+    "top-center": 8,
+    "top-right": 9,
+    "middle-left": 4,
+    "middle-center": 5,
+    "middle-right": 6,
+    "bottom-left": 1,
+    "bottom-center": 2,
+    "bottom-right": 3,
+}
+
 
 def _ass_color(rgb: str, alpha: str = "00") -> str:
-    rgb = rgb.strip().lstrip("#")
+    rgb = str(rgb).strip().lstrip("#").upper()
     if len(rgb) != 6:
         rgb = "FFFFFF"
     rr, gg, bb = rgb[0:2], rgb[2:4], rgb[4:6]
@@ -104,7 +116,8 @@ def _wm_event(watermark: str | dict | None, duration: float, font: str,
 def build_ass(words: list[dict], duration: float, preset: dict, width: int,
               height: int, hook: str | None = None,
               watermark: str | dict | None = None,
-              captions: bool = True) -> str:
+              captions: bool = True,
+              overlays: list[dict] | None = None) -> str:
     scale = height / 1920.0
     size = int(preset.get("size", 92) * scale)
     outline = max(1, int(preset.get("outline", 9) * scale))
@@ -131,6 +144,7 @@ YCbCr Matrix: TV.709
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Cap,{font},{size},{primary},{primary},&H00000000,&H99000000,-1,0,0,0,100,100,0,0,1,{outline},{shadow},2,60,60,{margin_v},1
 Style: Hook,{font},{int(62 * scale)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,100,100,0,0,1,{max(2, outline - 2)},{shadow},8,90,90,{int(170 * scale)},1
+Style: Ov,{font},{int(52 * scale)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,100,100,0,0,1,{max(2, outline - 2)},{shadow},5,{int(60 * scale)},{int(60 * scale)},{int(60 * scale)},1
 """
     if wm_style:
         header += wm_style + "\n"
@@ -161,6 +175,35 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         blur_tag = "\\blur4" if blur else ""
         events.append(
             f"Dialogue: 1,{ts(0.06)},{ts(end)},Hook,,0,0,0,,{{\\fad(180,220){blur_tag}}}{hook_text}"
+        )
+
+    # Overlay teks manual dari editor: bebas posisi, waktu, ukuran, warna.
+    for ov in overlays or []:
+        if not isinstance(ov, dict):
+            continue
+        text = _escape(str(ov.get("text") or "").strip())
+        if not text:
+            continue
+        try:
+            s = max(0.0, float(ov.get("start", 0.0)))
+            e = min(duration, float(ov.get("end", 0.0)))
+        except (TypeError, ValueError):
+            continue
+        if e - s < 0.15:
+            continue
+        align = OV_ALIGN.get(str(ov.get("pos") or "bottom-center"), 2)
+        try:
+            fsize = int(round(float(ov.get("size", 52)) * scale))
+        except (TypeError, ValueError):
+            fsize = int(52 * scale)
+        fsize = max(14, min(400, fsize))
+        color = _ass_color(str(ov.get("color") or "FFFFFF"))
+        bold = "\\b1" if ov.get("bold", True) else "\\b0"
+        if upper:
+            text = text.upper()
+        events.append(
+            f"Dialogue: 3,{ts(s)},{ts(e)},Ov,,0,0,0,,"
+            f"{{\\an{align}\\c{color}\\fs{fsize}{bold}\\fad(120,120)}}{text}"
         )
 
     # captions=False dipakai untuk poster/thumbnail: hanya hook + watermark,

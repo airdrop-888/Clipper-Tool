@@ -10,6 +10,9 @@ const STATE = {
   currentJob: null,
   clipSig: "",
   editClipId: null,
+  editorClipId: null,
+  audioAssets: [],
+  audioLoaded: false,
   selected: new Set(),
   prevIds: new Set(),
   previewAsked: new Set(),
@@ -69,6 +72,9 @@ const ICON_PATHS = {
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   broom: '<path d="m13 11 9-9"/><path d="M14.6 12.6 8 19.2a4 4 0 0 1-5.6-5.6L9 7"/><path d="m8 8 3 3"/>',
   subtitle: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4m4 0h2M7 11h2m4 0h4"/>',
+  scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
 };
 
 function icon(name, cls = "") {
@@ -367,6 +373,7 @@ function buildDetail(job) {
             </div>
             <div class="detail-actions">
               <button class="btn small danger hidden" data-act="cancel" id="dCancel">${icon("stop")} Batalkan proses</button>
+              <button class="btn small" data-act="splitopen" title="Bagi video jadi beberapa bagian">${icon("scissors")} Potong otomatis</button>
               <button class="btn small" data-act="reveal">${icon("folder")} Buka folder</button>
               <button class="btn small" data-act="cleanup" title="Hapus audio &amp; potongan video sementara">${icon("broom")} Hapus cache</button>
               <button class="btn small danger" data-act="delete">${icon("trash")} Hapus proyek</button>
@@ -700,10 +707,12 @@ function buildClips(job, clips) {
               <button class="btn small" data-act="renderone" data-clip="${esc(clip.id)}">${icon("bolt")} Render</button>
               ${done ? `<a class="btn primary small" href="/media/${esc(clip.file)}" download="${esc(dlName)}.mp4">${icon("download")} MP4</a>` : ""}
             </div>
-            <div class="clip-tools${trText ? "" : " single"}">
+            <div class="clip-tools">
               <button class="btn small tool" data-act="editclip" data-clip="${esc(clip.id)}" title="Edit rentang &amp; koreksi teks">${icon("edit")}<span>Edit</span></button>
+              <button class="btn small tool" data-act="editor" data-clip="${esc(clip.id)}" title="Tambah teks &amp; musik latar">${icon("scissors")}<span>Editor</span></button>
               ${trText ? `<button class="btn small tool" data-act="copysub" data-clip="${esc(clip.id)}" title="Salin caption singkat + hashtag">${icon("copy")}<span>Salin</span></button>` : ""}
               ${trText ? `<a class="btn small tool" href="/api/jobs/${esc(job.id)}/clips/${esc(clip.id)}/srt" download title="Unduh subtitle SRT">${icon("subtitle")}<span>SRT</span></a>` : ""}
+              <button class="btn small tool danger" data-act="deleteclip" data-clip="${esc(clip.id)}" title="Hapus klip ini">${icon("trash")}<span>Hapus</span></button>
             </div>
             <div class="clip-progress ${clip.status === "rendering" ? "show" : ""}" data-prog="${esc(clip.id)}">
               <div class="progress"><div style="width:${clip.progress || 0}%"></div></div>
@@ -884,6 +893,334 @@ async function saveEditClip() {
   }
 }
 
+/* ------------------------------------------------------ potong otomatis */
+function _splitSpan() {
+  const job = STATE.currentJob;
+  const dur = Number(job?.source?.duration) || 0;
+  const ref = $("#spRef")?.value || "video";
+  if (ref.startsWith("clip:")) {
+    const clip = (job?.clips || []).find(c => c.id === ref.slice(5));
+    if (clip) return [Math.max(0, Number(clip.start) || 0), Math.min(dur, Number(clip.end) || dur)];
+  }
+  return [0, dur];
+}
+
+function _splitPreview() {
+  if (!$("#spInfo")) return;
+  const [a, b] = _splitSpan();
+  const span = Math.max(0, b - a);
+  const mode = $("#spMode").value;
+  const value = Number($("#spValue").value) || 0;
+  if (!span || value <= 0) { $("#spInfo").textContent = ""; return; }
+  let n;
+  if (mode === "count") n = Math.max(1, Math.min(60, Math.round(value)));
+  else n = Math.max(1, Math.ceil(span / value));
+  const each = (span / n).toFixed(1);
+  $("#spInfo").textContent =
+    `Perkiraan ${n} bagian dari ${fmtTime(span)} (masing-masing ±${each} dtk).`;
+}
+
+function openSplit() {
+  const job = STATE.currentJob;
+  if (!job) return;
+  const dur = Number(job.source?.duration) || 0;
+  if (!dur) return toast("Durasi video belum diketahui. Tunggu proses selesai.", true);
+  const clips = job.clips || [];
+  const refField = clips.length ? `
+    <div class="field"><label>Referensi</label>
+      <select id="spRef">
+        <option value="video">Seluruh video (${fmtTime(dur)})</option>
+        ${clips.map(c => `<option value="clip:${esc(c.id)}">Klip: ${esc((c.title || c.id).slice(0, 40))}</option>`).join("")}
+      </select>
+    </div>` : "";
+  $("#splitModal").innerHTML = `
+    <div class="modal-card split-card">
+      <div class="modal-head">
+        <div><h3>${icon("scissors")} Potong otomatis</h3>
+          <p>Bagi video jadi beberapa bagian tanpa menunggu analisis.</p></div>
+        <button class="modal-x" type="button" id="spCloseX" aria-label="Tutup" title="Tutup">${icon("x")}</button>
+      </div>
+      <div class="edit-body">
+        <div class="field"><label>Cara membagi</label>
+          <select id="spMode">
+            <option value="duration">Per durasi (bagian sama panjang)</option>
+            <option value="count">Jumlah bagian (dibagi rata)</option>
+          </select>
+        </div>
+        <div class="field"><label id="spValLabel">Durasi tiap bagian (detik)</label>
+          <input type="number" id="spValue" min="1" max="600" step="1" value="15" />
+        </div>
+        ${refField}
+        <p class="settings-note" id="spInfo"></p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn ghost" type="button" id="spCancel">Batal</button>
+        <button class="btn primary" type="button" id="spGo">${icon("scissors")} Potong</button>
+      </div>
+    </div>`;
+  $("#splitModal").classList.remove("hidden");
+  $("#spCloseX").addEventListener("click", closeSplit);
+  $("#spCancel").addEventListener("click", closeSplit);
+  $("#spGo").addEventListener("click", saveSplit);
+  const modeEl = $("#spMode");
+  modeEl.addEventListener("change", () => {
+    const dur = modeEl.value === "count";
+    $("#spValLabel").textContent = dur ? "Jumlah bagian" : "Durasi tiap bagian (detik)";
+    const v = $("#spValue");
+    v.value = dur ? 6 : 15;
+    v.min = dur ? 1 : 1;
+    v.max = dur ? 60 : 600;
+    _splitPreview();
+  });
+  $("#spValue").addEventListener("input", _splitPreview);
+  $("#spRef")?.addEventListener("change", _splitPreview);
+  _splitPreview();
+}
+
+function closeSplit() { $("#splitModal").classList.add("hidden"); }
+
+async function saveSplit() {
+  if (!STATE.currentId) return;
+  const mode = $("#spMode").value;
+  const value = Number($("#spValue").value) || (mode === "duration" ? 15 : 6);
+  const ref = $("#spRef")?.value || "video";
+  const payload = { mode, value };
+  if (ref.startsWith("clip:")) { payload.ref = "clip"; payload.clip_id = ref.slice(5); }
+  const btn = $("#spGo");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api(`/api/jobs/${STATE.currentId}/split`, {
+      method: "POST", body: JSON.stringify(payload),
+    });
+    toast(`Memotong jadi ${res.parts} bagian…`);
+    closeSplit();
+    STATE.clipSig = "";
+    STATE.previewAsked = new Set();
+    STATE.previewUntil = 0;
+    pollDetail(true);
+  } catch (e) { toast(e.message, true); }
+  finally { if (btn) btn.disabled = false; }
+}
+
+/* ---------------------------------------------------------------- editor */
+const OV_POSITIONS = [
+  ["top-left", "Kiri atas"], ["top-center", "Tengah atas"], ["top-right", "Kanan atas"],
+  ["middle-left", "Kiri tengah"], ["middle-center", "Tengah"], ["middle-right", "Kanan tengah"],
+  ["bottom-left", "Kiri bawah"], ["bottom-center", "Tengah bawah"], ["bottom-right", "Kanan bawah"],
+];
+
+async function loadAudio(force = false) {
+  if (STATE.audioLoaded && !force) return STATE.audioAssets;
+  try {
+    const data = await api("/api/assets/audio");
+    STATE.audioAssets = data.items || [];
+    STATE.audioLoaded = true;
+  } catch {
+    STATE.audioAssets = [];
+  }
+  return STATE.audioAssets;
+}
+
+function overlayRowHtml(ov) {
+  ov = ov || {};
+  const pos = ov.pos || "bottom-center";
+  const opts = OV_POSITIONS.map(([v, l]) =>
+    `<option value="${v}" ${pos === v ? "selected" : ""}>${l}</option>`).join("");
+  const color = "#" + String(ov.color || "FFFFFF").replace("#", "").toUpperCase().slice(0, 6);
+  return `<div class="ov-row">
+    <input class="ov-text" type="text" maxlength="200" placeholder="Tulis teks overlay…" value="${esc(ov.text || "")}" />
+    <div class="ov-line">
+      <label class="ov-f"><span>Mulai</span><input class="ov-start" type="number" min="0" step="0.1" value="${Number(ov.start || 0).toFixed(1)}"></label>
+      <label class="ov-f"><span>Selesai</span><input class="ov-end" type="number" min="0" step="0.1" value="${Number(ov.end || 3).toFixed(1)}"></label>
+      <label class="ov-f"><span>Posisi</span><select class="ov-pos">${opts}</select></label>
+      <label class="ov-f"><span>Ukuran</span><input class="ov-size" type="number" min="20" max="160" value="${Number(ov.size || 52)}"></label>
+      <label class="ov-f"><span>Warna</span><input class="ov-color" type="color" value="${color}"></label>
+      <label class="switch ov-bold-w"><input class="ov-bold" type="checkbox" ${ov.bold !== false ? "checked" : ""}> tebal</label>
+      <button class="btn small danger ov-del" type="button" title="Hapus teks ini">${icon("trash")}</button>
+    </div>
+  </div>`;
+}
+
+function refreshAudioSelect(selectFile) {
+  const sel = $("#edrAudio");
+  if (!sel) return;
+  const cur = selectFile !== undefined ? selectFile : sel.value;
+  sel.innerHTML = `<option value="">Tanpa audio tambahan</option>` +
+    STATE.audioAssets.map(a =>
+      `<option value="${esc(a.file)}" ${a.file === cur ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+  const c = $("#auCount");
+  if (c) c.textContent = `${STATE.audioAssets.length} file`;
+  const del = $("#edrAudioDel");
+  if (del) del.disabled = !sel.value;
+}
+
+async function openEditor(clipId) {
+  const job = STATE.currentJob;
+  const clip = (job?.clips || []).find(c => c.id === clipId);
+  if (!clip) return toast("Klip tidak ditemukan.", true);
+  STATE.editorClipId = clipId;
+  await loadAudio();
+  const clipDur = Math.max(0, Number(clip.end) - Number(clip.start));
+  const done = clip.status === "done" && clip.file;
+  const audioCfg = clip.audio || {};
+  const audioOpts = [`<option value="">Tanpa audio tambahan</option>`]
+    .concat(STATE.audioAssets.map(a =>
+      `<option value="${esc(a.file)}" ${audioCfg.file === a.file ? "selected" : ""}>${esc(a.name)}</option>`))
+    .join("");
+  const overlays = Array.isArray(clip.overlays) ? clip.overlays : [];
+  $("#editorModal").innerHTML = `
+    <div class="modal-card editor-card">
+      <div class="modal-head">
+        <div><h3>${icon("scissors")} Editor klip</h3>
+          <p>Tambah teks &amp; musik latar, lalu render ulang.</p></div>
+        <button class="modal-x" type="button" id="edrCloseX" aria-label="Tutup" title="Tutup">${icon("x")}</button>
+      </div>
+      <div class="editor-body">
+        <div class="editor-preview">
+          ${done
+            ? `<video src="/media/${esc(clip.file)}" ${clip.thumb ? `poster="/media/${esc(clip.thumb)}"` : ""} controls preload="metadata" playsinline></video>`
+            : `<div class="preview-empty">${icon("film")}<span>Render klip dulu untuk melihat preview.<br />Perubahan tetap tersimpan &amp; diterapkan saat render.</span></div>`}
+          <p class="settings-note">Durasi klip ${clipDur.toFixed(1)} dtk. Waktu overlay dihitung dari awal klip (0 – ${clipDur.toFixed(1)} dtk).</p>
+        </div>
+        <div class="editor-fields">
+          <section class="settings-section">
+            <div class="settings-section-head">
+              <h4>Teks overlay</h4>
+              <button class="btn small" type="button" id="ovAdd">${icon("plus")} Tambah teks</button>
+            </div>
+            <div id="ovList" class="ov-list">${overlays.map(overlayRowHtml).join("")}</div>
+            <p class="settings-note">Teks ini muncul sendiri di video (bukan caption). Boleh lebih dari satu.</p>
+          </section>
+          <section class="settings-section">
+            <div class="settings-section-head"><h4>Musik latar</h4><span class="muted" id="auCount">${STATE.audioAssets.length} file</span></div>
+            <div class="field"><label>Pilih musik</label>
+              <select id="edrAudio">${audioOpts}</select>
+            </div>
+            <div class="editor-audio-row">
+              <label class="ov-f"><span>Volume (%)</span><input type="number" id="edrVol" min="0" max="200" value="${Number(audioCfg.volume ?? 35)}"></label>
+              <label class="switch"><input type="checkbox" id="edrReplace" ${audioCfg.replace ? "checked" : ""}> ganti suara asli (tanpa narasi)</label>
+            </div>
+            <div class="logo-row">
+              <input type="file" id="edrAudioFile" accept="audio/*" />
+              <button class="btn small danger" type="button" id="edrAudioDel" ${audioCfg.file ? "" : "disabled"}>Hapus file terpilih</button>
+            </div>
+            <p class="settings-note">Musik di-loop otomatis mengikuti durasi klip. Pilih “tanpa audio” untuk suara asli saja.</p>
+          </section>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn ghost" type="button" id="edrCancel">Batal</button>
+        <button class="btn primary" type="button" id="edrSave">Simpan &amp; render</button>
+      </div>
+    </div>`;
+  $("#editorModal").classList.remove("hidden");
+  $("#edrCloseX").addEventListener("click", closeEditor);
+  $("#edrCancel").addEventListener("click", closeEditor);
+  $("#edrSave").addEventListener("click", saveEditor);
+  $("#ovAdd").addEventListener("click", () => {
+    $("#ovList").insertAdjacentHTML("beforeend", overlayRowHtml({
+      start: 0, end: Math.min(3, clipDur || 3),
+    }));
+  });
+  $("#ovList").addEventListener("click", (e) => {
+    const del = e.target.closest(".ov-del");
+    if (del) del.closest(".ov-row")?.remove();
+  });
+  const audioSel = $("#edrAudio");
+  audioSel.addEventListener("change", () => {
+    const del = $("#edrAudioDel");
+    if (del) del.disabled = !audioSel.value;
+  });
+  $("#edrAudioFile").addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (file) uploadAudioFile(file).catch(err => toast(err.message, true));
+    e.target.value = "";
+  });
+  $("#edrAudioDel").addEventListener("click", () => deleteAudioAsset($("#edrAudio").value));
+}
+
+function closeEditor() {
+  $("#editorModal").classList.add("hidden");
+  STATE.editorClipId = null;
+}
+
+async function uploadAudioFile(file) {
+  const fd = new FormData();
+  fd.append("file", file);
+  const res = await fetch("/api/assets/audio", { method: "POST", body: fd });
+  let data = {};
+  try { data = await res.json(); } catch { /* ignore */ }
+  if (!res.ok) throw new Error(data.detail || "Upload audio gagal.");
+  STATE.audioLoaded = false;
+  await loadAudio(true);
+  refreshAudioSelect(data.item?.file || "");
+  toast("Audio diunggah.");
+}
+
+async function deleteAudioAsset(file) {
+  if (!file) return;
+  if (!confirm("Hapus file musik ini? Klip yang memakainya akan kehilangan musik.")) return;
+  const name = file.split("/").pop();
+  try {
+    await api(`/api/assets/audio/${encodeURIComponent(name)}`, { method: "DELETE" });
+    STATE.audioLoaded = false;
+    await loadAudio(true);
+    refreshAudioSelect("");
+    toast("Audio dihapus.");
+  } catch (e) { toast(e.message, true); }
+}
+
+async function saveEditor() {
+  const job = STATE.currentJob;
+  const clipId = STATE.editorClipId;
+  if (!job || !clipId) return;
+  const overlays = [];
+  $$("#ovList .ov-row").forEach(row => {
+    const text = $(".ov-text", row).value.trim();
+    if (!text) return;
+    let start = Number($(".ov-start", row).value) || 0;
+    let end = Number($(".ov-end", row).value) || 0;
+    start = Math.max(0, start);
+    if (end <= start) end = start + 1;
+    overlays.push({
+      text,
+      start: Math.round(start * 100) / 100,
+      end: Math.round(end * 100) / 100,
+      pos: $(".ov-pos", row).value,
+      size: Number($(".ov-size", row).value) || 52,
+      color: $(".ov-color", row).value.replace("#", ""),
+      bold: $(".ov-bold", row).checked,
+    });
+  });
+  const audio = {
+    file: $("#edrAudio").value || "",
+    volume: Math.max(0, Math.min(200, Number($("#edrVol").value) || 0)),
+    replace: $("#edrReplace").checked,
+  };
+  const btn = $("#edrSave");
+  if (btn) btn.disabled = true;
+  try {
+    await api(`/api/jobs/${job.id}/clips/${clipId}`, {
+      method: "PATCH", body: JSON.stringify({ overlays, audio }),
+    });
+    closeEditor();
+    toast("Editor disimpan. Merender klip…");
+    renderClips([clipId]);
+  } catch (e) { toast(e.message, true); }
+  finally { if (btn) btn.disabled = false; }
+}
+
+async function deleteSingleClip(clipId) {
+  if (!STATE.currentId) return;
+  if (!confirm("Hapus klip ini? Hasil render klip ini juga akan dihapus.")) return;
+  try {
+    await api(`/api/jobs/${STATE.currentId}/clips/${clipId}`, { method: "DELETE" });
+    toast("Klip dihapus.");
+    STATE.clipSig = "";
+    await pollDetail(true);
+  } catch (e) { toast(e.message, true); }
+}
+
 /* --------------------------------------------------------------- storage */
 async function cleanupJob(jobId) {
   if (!jobId) return;
@@ -979,7 +1316,10 @@ document.addEventListener("click", async (e) => {
   if (act === "reanalyze") return reanalyze();
   if (act === "retranscribe") return retranscribe();
   if (act === "editclip") return openEditClip(btn.dataset.clip);
+  if (act === "editor") return openEditor(btn.dataset.clip);
+  if (act === "deleteclip") return deleteSingleClip(btn.dataset.clip);
   if (act === "copysub") return copyClipCaption(btn.dataset.clip);
+  if (act === "splitopen") return openSplit();
   if (act === "cleanup") return cleanupJob(STATE.currentId);
 
   if (act === "cancel") {
@@ -1020,7 +1360,9 @@ document.addEventListener("change", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if ($(".dd.open")) { closeAllDropdowns(); return; }
-    if (!$("#editModal").classList.contains("hidden")) closeEdit();
+    if (!$("#editorModal").classList.contains("hidden")) closeEditor();
+    else if (!$("#splitModal").classList.contains("hidden")) closeSplit();
+    else if (!$("#editModal").classList.contains("hidden")) closeEdit();
     else if (!$("#settingsModal").classList.contains("hidden")) closeSettings();
     else if (!$("#detail").classList.contains("hidden")) closeDetail();
   }

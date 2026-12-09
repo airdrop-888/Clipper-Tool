@@ -96,8 +96,17 @@ siapa pun yang ingin memotong video panjang tanpa biaya bulanan.
 - **Hook overlay** di awal klip.
 - **Watermark**: teks (6 posisi + opacity) dan logo PNG/JPG/WEBP.
 - **Loudness normalization** −14 LUFS agar volume konsisten.
+- **Potong otomatis**: bagi video jadi beberapa bagian tanpa menunggu analisis —
+  pilih **per durasi** (mis. 15 detik/bagian) atau **jumlah bagian**, untuk
+  seluruh video atau dari klip tertentu. Preview langsung menampilkan perkiraan
+  jumlah & panjang bagian.
+- **Editor klip**: klik **Editor** pada klip untuk menambah **teks overlay**
+  (teks sendiri, bukan caption — banyak teks, posisi, ukuran, warna, tebal, dan
+  rentang waktu masing-masing) plus **musik latar** (loop otomatis, atur volume,
+  atau ganti suara asli). Bisa upload/pilih/hapus file audio dari panel editor.
 - **Edit per klip**: ubah rentang, judul, hook, atau koreksi caption tanpa
   transkrip ulang. Timing kata dibagi otomatis.
+- **Hapus klip** per item (hasil render ikut dibersihkan).
 - **Transkrip ulang** memakai audio tersimpan, tanpa download ulang video.
 - **Poster hook-only**: thumbnail pemutar dibuat tanpa caption, jadi tidak ada
   dua blok teks bertumpuk sebelum video diputar.
@@ -186,6 +195,14 @@ Buka `http://127.0.0.1:7860`.
    atau **ZIP semua** untuk mengambil semuanya.
 5. Klik **Salin** untuk mendapatkan caption singkat + hashtag siap tempel.
 
+**Editor & potong cepat**
+
+- Ingin bagian rapi sendiri? Klik **Potong otomatis** (di header proyek), pilih
+  **per durasi** (mis. 15 detik) atau **jumlah bagian**, lalu **Potong**.
+- Klik **Editor** pada klip untuk menambah **teks overlay** dan **musik latar**,
+  lalu **Simpan & render** untuk menerapkan langsung ke video.
+- Klik **Hapus** pada klip untuk membuang klip yang tidak dipakai.
+
 **Tips**
 
 - Video podcast/interview panjang paling cocok; hindari video dengan musik
@@ -215,7 +232,8 @@ Klik **⚙ Pengaturan**.
 
 | Variabel | Default | Fungsi |
 |---|---|---|
-| `CLIPFORGE_MAX_UPLOAD_MB` | `4096` | Batas ukuran upload (MB) |
+| `CLIPFORGE_MAX_UPLOAD_MB` | `4096` | Batas ukuran upload video (MB) |
+| `CLIPFORGE_MAX_AUDIO_MB` | `64` | Batas ukuran upload musik latar (MB) |
 
 Contoh: `set CLIPFORGE_MAX_UPLOAD_MB=8192` sebelum `run.bat` untuk batas 8 GB.
 
@@ -235,6 +253,7 @@ core/
   analyze.py            skoring heuristik + LLM opsional
   subtitles.py          generator ASS karaoke + watermark + SRT/VTT
   render.py             render ffmpeg 9:16 + poster hook-only
+  split.py              pembagi video jadi beberapa bagian (potong otomatis)
   framing.py            deteksi pembicara + crop dinamis
   errors.py             pesan error ramah + log teknis
 models/                 model deteksi wajah YuNet (232 KB)
