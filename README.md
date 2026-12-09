@@ -96,6 +96,10 @@ siapa pun yang ingin memotong video panjang tanpa biaya bulanan.
 - **Hook overlay** di awal klip.
 - **Watermark**: teks (6 posisi + opacity) dan logo PNG/JPG/WEBP.
 - **Loudness normalization** −14 LUFS agar volume konsisten.
+- **Pilih cara proses sebelum upload**: saat video di-*drag & drop* (atau dipilih),
+  aplikasi menanyakan dulu — **cari momen viral** (tentukan jumlah klip yang
+  diinginkan) atau **potong semua jadi bagian** (dibagi rata tanpa menunggu
+  transkripsi, langsung siap render).
 - **Potong otomatis**: bagi video jadi beberapa bagian tanpa menunggu analisis —
   pilih **per durasi** (mis. 15 detik/bagian) atau **jumlah bagian**, untuk
   seluruh video atau dari klip tertentu. Preview langsung menampilkan perkiraan
@@ -188,7 +192,9 @@ Buka `http://127.0.0.1:7860`.
 ## Cara Pakai
 
 1. **Tempel link** YouTube/TikTok/Instagram/Facebook, atau **drag & drop**
-   file video ke halaman utama.
+   file video ke halaman utama. Untuk file, muncul dialog dulu: pilih **cari
+   momen viral** (atur jumlah klip) atau **potong semua jadi bagian** — lalu
+   **Mulai proses**.
 2. Tunggu sampai status proyek **Siap** (transkripsi + analisis selesai).
 3. Buka proyek → pilih klip → **Render terpilih**.
 4. Setelah selesai, klik **MP4** untuk download, **SRT** untuk subtitle,

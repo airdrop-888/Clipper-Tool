@@ -9,7 +9,7 @@ import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Body, FastAPI, File, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -44,6 +44,33 @@ def _fmt_limit(mb: int) -> str:
     if mb >= 1024 and mb % 1024 == 0:
         return f"{mb // 1024} GB"
     return f"{mb} MB"
+
+
+def _sanitize_prefs(mode, clip_count, split_mode, split_value) -> dict:
+    """Preferensi proses yang dipilih pengguna sebelum upload.
+
+    mode = "viral"  -> transkripsi + analisis momen (clip_count opsional)
+    mode = "split"  -> potong otomatis jadi bagian (split_mode/split_value)
+    """
+    mode = "split" if str(mode or "").lower() == "split" else "viral"
+    prefs: dict = {"mode": mode}
+    if mode == "viral":
+        try:
+            n = int(str(clip_count).strip())
+        except (TypeError, ValueError):
+            n = 0
+        if n > 0:
+            prefs["clip_count"] = max(1, min(60, n))
+    else:
+        sm = str(split_mode or "duration").lower()
+        prefs["split_mode"] = sm if sm in {"duration", "count"} else "duration"
+        try:
+            v = float(str(split_value).strip())
+        except (TypeError, ValueError):
+            v = 0.0
+        if v > 0:
+            prefs["split_value"] = max(1.0, min(600.0, v))
+    return prefs
 
 store = JobStore()
 pipeline = Pipeline(store)
@@ -175,23 +202,39 @@ def create_job(payload: dict = Body(...)):
     if not url and not path:
         raise HTTPException(400, "URL atau path file wajib diisi")
 
+    raw_prefs = payload.get("prefs")
+    if isinstance(raw_prefs, dict):
+        prefs = _sanitize_prefs(raw_prefs.get("mode"), raw_prefs.get("clip_count"),
+                                raw_prefs.get("split_mode"), raw_prefs.get("split_value"))
+    else:
+        prefs = None
+
     if path:
         p = Path(path)
         if not p.exists() or not p.is_file():
             raise HTTPException(400, f"File tidak ditemukan: {path}")
-        job = store.create(title=p.stem, source={"type": "upload", "url": "", "path": str(p)})
+        job = store.create(title=p.stem,
+                           source={"type": "upload", "url": "", "path": str(p)},
+                           prefs=prefs)
         pipeline.submit(job["id"], local_file=p)
         return _summary(store.get(job["id"]))
 
     if not (url.startswith("http://") or url.startswith("https://")):
         raise HTTPException(400, "URL harus diawali http:// atau https://")
-    job = store.create(title="Mengambil info video...", source={"type": "url", "url": url})
+    job = store.create(title="Mengambil info video...",
+                       source={"type": "url", "url": url}, prefs=prefs)
     pipeline.submit(job["id"])
     return _summary(store.get(job["id"]))
 
 
 @app.post("/api/upload")
-def upload_video(file: UploadFile = File(...)):
+def upload_video(
+    file: UploadFile = File(...),
+    mode: str = Form(default="viral"),
+    clip_count: str = Form(default=""),
+    split_mode: str = Form(default="duration"),
+    split_value: str = Form(default=""),
+):
     name = Path(file.filename or "video.mp4")
     ext = name.suffix.lower() or ".mp4"
     if ext not in UPLOAD_EXTS:
@@ -199,7 +242,9 @@ def upload_video(file: UploadFile = File(...)):
             400,
             "Format file tidak didukung. Gunakan MP4, MOV, MKV, WEBM, AVI, MP3, M4A, atau WAV.",
         )
-    job = store.create(title=name.stem, source={"type": "upload", "url": ""})
+    prefs = _sanitize_prefs(mode, clip_count, split_mode, split_value)
+    job = store.create(title=name.stem, source={"type": "upload", "url": ""},
+                       prefs=prefs)
     job_dir = DATA_DIR / "jobs" / job["id"]
     source_dir = job_dir / "source"
     source_dir.mkdir(parents=True, exist_ok=True)

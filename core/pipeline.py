@@ -254,6 +254,28 @@ class Pipeline:
             })
             self._check(job_id)
 
+            prefs = job.get("prefs") or {}
+            if str(prefs.get("mode") or "").lower() == "split":
+                # Pengguna minta "potong semua jadi bagian": lewati transkripsi,
+                # langsung bagi video jadi bagian-bagian sama panjang.
+                self._progress(job_id, 60, "Membagi video jadi bagian...")
+                smode = str(prefs.get("split_mode") or "duration").lower()
+                if smode not in {"duration", "count"}:
+                    smode = "duration"
+                try:
+                    svalue = float(prefs.get("split_value"))
+                except (TypeError, ValueError):
+                    svalue = 15.0 if smode == "duration" else 4.0
+                clips = self._split_clips(probe["duration"], [], smode, svalue,
+                                          0.0, probe["duration"])
+                self.store.update(
+                    job_id, clips=clips, sections={}, analysis_mode="split",
+                    status="ready", progress=100, error=None,
+                    message=f"{len(clips)} bagian siap. Atur lalu klik render.")
+                self.submit_previews(job_id)
+                return
+            self._check(job_id)
+
             if not probe["has_audio"]:
                 raise MediaError("Video tidak memiliki audio, tidak bisa ditranskrip.")
 
@@ -317,10 +339,16 @@ class Pipeline:
 
             energy = rms_per_second(audio)
             acfg = settings["analysis"]
+            target_count = int(acfg.get("clip_count", 6))
+            if prefs.get("clip_count"):
+                try:
+                    target_count = int(prefs["clip_count"])
+                except (TypeError, ValueError):
+                    pass
             clips, mode = self._analyze_with_fallback(
                 transcript,
                 probe["duration"],
-                int(acfg.get("clip_count", 6)),
+                target_count,
                 float(acfg.get("min_sec", 18)),
                 float(acfg.get("max_sec", 50)),
                 energy,
@@ -529,6 +557,37 @@ class Pipeline:
             finally:
                 self._clear_cancel(job_id)
 
+    def _split_clips(self, duration: float, segments: list, mode: str,
+                     value: float, start: float, end: float) -> list[dict]:
+        """Bagi [start, end] jadi klip-klip bagian (dipakai Potong otomatis)."""
+        parts = plan_split(duration, mode, value, start, end)
+        if not parts:
+            raise MediaError(
+                "Tidak bisa memotong dengan pengaturan itu. Coba durasi/jumlah lain.")
+        clips: list[dict] = []
+        for i, (s, e) in enumerate(parts):
+            segs = [x for x in segments if x["end"] > s and x["start"] < e]
+            text = clean_text(" ".join(str(x.get("text") or "") for x in segs))
+            title = (_title_from(text) if text else "") or f"Bagian {i + 1}"
+            clips.append({
+                "id": f"clip_{i + 1}",
+                "start": round(s, 3),
+                "end": round(e, 3),
+                "title": title,
+                "hook": _pick_hook(segs) if segs else "",
+                "score": None,
+                "reason": "potong otomatis",
+                "source": "split",
+                "status": "candidate",
+                "file": None,
+                "thumb": None,
+                "preview": None,
+                "error": None,
+                "overlays": [],
+                "audio": {"file": "", "volume": 35, "replace": False},
+            })
+        return clips
+
     def _run_split(self, job_id: str, opts: dict) -> None:
         """Buat ulang daftar klip dari potong-otomatis (bagi video)."""
         lock = self._lock_for(job_id)
@@ -561,34 +620,8 @@ class Pipeline:
                     start = max(0.0, float(base.get("start") or 0.0))
                     end = min(duration, float(base.get("end") or duration))
 
-            parts = plan_split(duration, mode, value, start, end)
-            if not parts:
-                raise MediaError(
-                    "Tidak bisa memotong dengan pengaturan itu. Coba durasi/jumlah lain.")
-
             segments = (job.get("transcript") or {}).get("segments", [])
-            clips: list[dict] = []
-            for i, (s, e) in enumerate(parts):
-                segs = [x for x in segments if x["end"] > s and x["start"] < e]
-                text = clean_text(" ".join(str(x.get("text") or "") for x in segs))
-                title = (_title_from(text) if text else "") or f"Bagian {i + 1}"
-                clips.append({
-                    "id": f"clip_{i + 1}",
-                    "start": round(s, 3),
-                    "end": round(e, 3),
-                    "title": title,
-                    "hook": _pick_hook(segs) if segs else "",
-                    "score": None,
-                    "reason": "potong otomatis",
-                    "source": "split",
-                    "status": "candidate",
-                    "file": None,
-                    "thumb": None,
-                    "preview": None,
-                    "error": None,
-                    "overlays": [],
-                    "audio": {"file": "", "volume": 35, "replace": False},
-                })
+            clips = self._split_clips(duration, segments, mode, value, start, end)
 
             job_dir = DATA_DIR / "jobs" / job_id
             for sub in ("clips", "work", "previews"):

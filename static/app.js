@@ -68,6 +68,7 @@ const ICON_PATHS = {
   text: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   play: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9 5 3-5 3V9z"/>',
+  upload: '<path d="M12 21V9m0 0-4 4m4-4 4 4"/><path d="M5 4h14"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   broom: '<path d="m13 11 9-9"/><path d="M14.6 12.6 8 19.2a4 4 0 0 1-5.6-5.6L9 7"/><path d="m8 8 3 3"/>',
@@ -1382,6 +1383,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if ($(".dd.open")) { closeAllDropdowns(); return; }
     if (!$("#editorModal").classList.contains("hidden")) closeEditor();
+    else if (!$("#uploadModal").classList.contains("hidden")) closeUpload();
     else if (!$("#splitModal").classList.contains("hidden")) closeSplit();
     else if (!$("#editModal").classList.contains("hidden")) closeEdit();
     else if (!$("#settingsModal").classList.contains("hidden")) closeSettings();
@@ -1420,15 +1422,100 @@ const dropZone = $("#dropZone");
 }));
 dropZone.addEventListener("drop", (e) => {
   const file = e.dataTransfer.files?.[0];
-  if (file) uploadFile(file);
+  if (file) openUpload(file);
 });
 $("#fileInput").addEventListener("change", (e) => {
   const file = e.target.files?.[0];
-  if (file) uploadFile(file);
+  if (file) openUpload(file);
   e.target.value = "";
 });
 
-function uploadFile(file) {
+// Tanyakan dulu cara memproses sebelum upload dimulai.
+function openUpload(file) {
+  if (STATE.uploading) return toast("Masih ada upload berjalan.", true);
+  const defCount = Math.max(1, Math.min(60, Number(STATE.settings?.analysis?.clip_count) || 6));
+  const meta = file.size ? ` · ${fmtBytes(file.size)}` : "";
+  $("#uploadModal").innerHTML = `
+    <div class="modal-card upload-card">
+      <div class="modal-head">
+        <div><h3>${icon("upload")} Proses video</h3>
+          <p>${esc(file.name)}${meta} — pilih cara memprosesnya dulu.</p></div>
+        <button class="modal-x" type="button" id="upCloseX" aria-label="Tutup" title="Tutup">${icon("x")}</button>
+      </div>
+      <div class="edit-body">
+        <div class="field"><label>Cara memproses</label>
+          <div class="choice-grid">
+            <label class="choice">
+              <input type="radio" name="upMode" value="viral" checked />
+              <span><b>Cari momen viral</b><small>Transkripsi lalu AI memilih momen terbaik jadi klip pendek.</small></span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="upMode" value="split" />
+              <span><b>Potong semua jadi bagian</b><small>Bagi video rata jadi beberapa bagian. Cepat, tanpa menunggu transkripsi.</small></span>
+            </label>
+          </div>
+        </div>
+        <div class="field" id="upViral">
+          <label>Jumlah klip</label>
+          <input type="number" id="upCount" min="1" max="60" step="1" value="${defCount}" />
+          <p class="settings-note">Berapa klip yang kamu mau dari video ini. Makin banyak, makin lama analisisnya.</p>
+        </div>
+        <div class="field hidden" id="upSplitModeWrap">
+          <label>Cara membagi</label>
+          <select id="upSplitMode">
+            <option value="duration">Per durasi (bagian sama panjang)</option>
+            <option value="count">Jumlah bagian (dibagi rata)</option>
+          </select>
+        </div>
+        <div class="field hidden" id="upSplitValWrap">
+          <label id="upSplitLabel">Durasi tiap bagian (detik)</label>
+          <input type="number" id="upSplitValue" min="1" max="600" step="1" value="15" />
+          <p class="settings-note">Jumlah bagian dihitung otomatis setelah durasi video terbaca.</p>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn ghost" type="button" id="upCancel">Batal</button>
+        <button class="btn primary" type="button" id="upGo">${icon("play")} Mulai proses</button>
+      </div>
+    </div>`;
+  $("#uploadModal").classList.remove("hidden");
+  const syncMode = () => {
+    const viral = $("#uploadModal input[name=upMode]:checked").value === "viral";
+    $("#upViral").classList.toggle("hidden", !viral);
+    $("#upSplitModeWrap").classList.toggle("hidden", viral);
+    $("#upSplitValWrap").classList.toggle("hidden", viral);
+  };
+  $$("#uploadModal input[name=upMode]").forEach(r => r.addEventListener("change", syncMode));
+  $("#upSplitMode").addEventListener("change", () => {
+    const byCount = $("#upSplitMode").value === "count";
+    $("#upSplitLabel").textContent = byCount ? "Jumlah bagian" : "Durasi tiap bagian (detik)";
+    const v = $("#upSplitValue");
+    v.value = byCount ? 4 : 15;
+    v.max = byCount ? 60 : 600;
+  });
+  $("#upCloseX").addEventListener("click", closeUpload);
+  $("#upCancel").addEventListener("click", closeUpload);
+  $("#upGo").addEventListener("click", () => confirmUpload(file));
+  $("#upGo").focus();
+  syncMode();
+}
+
+function closeUpload() { $("#uploadModal").classList.add("hidden"); }
+
+function confirmUpload(file) {
+  const mode = $("#uploadModal input[name=upMode]:checked")?.value || "viral";
+  const prefs = { mode };
+  if (mode === "viral") {
+    prefs.clip_count = Math.max(1, Math.min(60, Number($("#upCount").value) || 6));
+  } else {
+    prefs.split_mode = $("#upSplitMode").value;
+    prefs.split_value = Math.max(1, Number($("#upSplitValue").value) || 15);
+  }
+  closeUpload();
+  uploadFile(file, prefs);
+}
+
+function uploadFile(file, prefs = {}) {
   if (STATE.uploading) return toast("Masih ada upload berjalan.", true);
   STATE.uploading = true;
   const bar = $("#uploadBar");
@@ -1437,6 +1524,14 @@ function uploadFile(file) {
   label.textContent = `Mengunggah ${file.name}…`;
   const fd = new FormData();
   fd.append("file", file);
+  if (prefs.mode === "split") {
+    fd.append("mode", "split");
+    fd.append("split_mode", prefs.split_mode || "duration");
+    fd.append("split_value", String(prefs.split_value || 15));
+  } else {
+    fd.append("mode", "viral");
+    if (prefs.clip_count) fd.append("clip_count", String(prefs.clip_count));
+  }
   const xhr = new XMLHttpRequest();
   xhr.open("POST", "/api/upload");
   xhr.upload.onprogress = (e) => {

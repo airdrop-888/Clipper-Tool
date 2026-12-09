@@ -913,6 +913,37 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary)
   backdrop-filter: blur(6px);
 }
 
+/* ==================================== upload chooser */
+.modal-card.upload-card {
+  max-width: 520px; padding: 0; max-height: 92vh; overflow-y: auto;
+}
+.upload-card .edit-body { padding: 18px 24px 22px; }
+.upload-card .modal-head {
+  position: sticky; top: 0; z-index: 7;
+  background: linear-gradient(180deg, #FFFFFF, #FCFDFE);
+}
+.upload-card .modal-actions {
+  position: sticky; bottom: 0; z-index: 5; margin: 0; padding: 15px 24px;
+  border-top: 1px solid var(--line); background: rgba(248, 250, 252, .96);
+  backdrop-filter: blur(6px);
+}
+.choice-grid { display: grid; gap: 10px; }
+.choice {
+  display: flex; align-items: flex-start; gap: 11px; cursor: pointer;
+  padding: 13px 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--canvas);
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.choice:hover { border-color: #C7D2FE; }
+.choice input { margin-top: 2px; accent-color: var(--primary); flex: none; }
+.choice > span { display: flex; flex-direction: column; gap: 3px; }
+.choice > span b { font-size: 13.5px; font-weight: 700; color: var(--text); }
+.choice > span small { font-size: 12px; line-height: 1.5; color: var(--muted); }
+.choice:has(input:checked) {
+  border-color: var(--primary); background: #EEF2FF;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, .1);
+}
+
 .modal-card.editor-card {
   max-width: 900px; padding: 0; max-height: 92vh; overflow-y: auto;
 }
