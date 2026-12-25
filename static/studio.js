@@ -782,6 +782,10 @@
   function row(label, ctl, hint) {
     return `<label class="st-row"><span class="st-row-t">${label}</span><div class="st-row-c">${ctl}</div>${hint ? `<em>${hint}</em>` : ""}</label>`;
   }
+  // label di kiri, kontrol di kanan — supaya inspector tidak memanjang ke bawah
+  function rowIn(label, ctl) {
+    return `<label class="st-row inl"><span class="st-row-t">${label}</span><div class="st-row-c">${ctl}</div></label>`;
+  }
   function range(k, min, max, step, v, suffix) {
     return `<div class="st-range"><input type="range" data-k="${k}" data-kind="num" min="${min}" max="${max}" step="${step}" value="${v}"><b data-out="${k}" data-suffix="${suffix || ""}">${round(v)}${suffix || ""}</b></div>`;
   }
@@ -837,20 +841,20 @@
       </div>
       <div class="st-sec">
         <div class="st-sec-h">Tipografi</div>
-        ${row("Font", sel("ov.font", o.font || "Arial", FONTS.map((f) => [f, f])))}
-        ${row("Ukuran", range("ov.size", 16, 220, 1, num(o.size, 64), " px"))}
-        ${row("Warna", color("ov.color", o.color || "FFFFFF"))}
-        ${row("Opasitas", range("ov.opacity", 10, 100, 1, num(o.opacity, 100), "%"))}
+        ${rowIn("Font", sel("ov.font", o.font || "Arial", FONTS.map((f) => [f, f])))}
+        ${rowIn("Ukuran", range("ov.size", 16, 220, 1, num(o.size, 64), " px"))}
+        ${rowIn("Warna", color("ov.color", o.color || "FFFFFF"))}
+        ${rowIn("Opasitas", range("ov.opacity", 10, 100, 1, num(o.opacity, 100), "%"))}
         <div class="st-sw-row">${sw("ov.bold", o.bold !== false, "Tebal")}${sw("ov.italic", !!o.italic, "Miring")}${sw("ov.uppercase", !!o.uppercase, "KAPITAL")}</div>
-        ${row("Outline", range("ov.outline", 0, 16, 1, num(o.outline, 3), " px"))}
-        ${row("Rotasi", range("ov.rotate", -180, 180, 1, num(o.rotate, 0), "°"))}
-        ${row("Animasi", sel("ov.anim", o.anim || "fade", ANIMS))}
+        ${rowIn("Outline", range("ov.outline", 0, 16, 1, num(o.outline, 3), " px"))}
+        ${rowIn("Rotasi", range("ov.rotate", -180, 180, 1, num(o.rotate, 0), "°"))}
+        ${rowIn("Animasi", sel("ov.anim", o.anim || "fade", ANIMS))}
       </div>
       <div class="st-sec">
         <div class="st-sec-h">Kotak latar</div>
         ${sw("ov.box", !!o.box, "Pakai kotak")}
-        ${row("Warna kotak", color("ov.box_color", o.box_color || "000000"))}
-        ${row("Transparansi", range("ov.box_opacity", 0, 100, 1, num(o.box_opacity, 55), "%"))}
+        ${rowIn("Warna kotak", color("ov.box_color", o.box_color || "000000"))}
+        ${rowIn("Transparansi", range("ov.box_opacity", 0, 100, 1, num(o.box_opacity, 55), "%"))}
       </div>
       <div class="st-ins-foot">
         <button class="st-btn ghost" type="button" data-st="dup-ov">${ic("copy")} Duplikat</button>
@@ -871,28 +875,28 @@
       </div>
       <div class="st-sec">
         <div class="st-sec-h">Tipografi</div>
-        ${row("Font", sel("style.font", e.font, FONTS.map((f) => [f, f])))}
-        ${row("Ukuran", range("style.size", 36, 180, 1, e.size, " px"))}
-        ${row("Warna teks", color("style.color", e.color))}
+        ${rowIn("Font", sel("style.font", e.font, FONTS.map((f) => [f, f])))}
+        ${rowIn("Ukuran", range("style.size", 36, 180, 1, e.size, " px"))}
+        ${rowIn("Warna teks", color("style.color", e.color))}
         <div class="st-sw-row">${sw("style.uppercase", e.uppercase, "KAPITAL")}${sw("style.bold", e.bold !== false, "Tebal")}${sw("style.italic", e.italic, "Miring")}</div>
-        ${row("Outline", range("style.outline", 0, 24, 1, e.outline, " px"))}
+        ${rowIn("Outline", range("style.outline", 0, 24, 1, e.outline, " px"))}
       </div>
       <div class="st-sec">
         <div class="st-sec-h">Sorotan kata</div>
-        ${row("Cara menyorot", sel("style.highlight_mode", e.highlight_mode, HILITES))}
-        ${row("Warna sorotan", color("style.highlight", e.highlight))}
+        ${rowIn("Cara menyorot", sel("style.highlight_mode", e.highlight_mode, HILITES))}
+        ${rowIn("Warna sorotan", color("style.highlight", e.highlight))}
       </div>
       <div class="st-sec">
         <div class="st-sec-h">Kotak latar</div>
         ${sw("style.box", e.box, "Pakai kotak")}
-        ${row("Warna kotak", color("style.box_color", e.box_color))}
-        ${row("Transparansi", range("style.box_opacity", 0, 100, 1, e.box_opacity, "%"))}
+        ${rowIn("Warna kotak", color("style.box_color", e.box_color))}
+        ${rowIn("Transparansi", range("style.box_opacity", 0, 100, 1, e.box_opacity, "%"))}
       </div>
       <div class="st-sec">
         <div class="st-sec-h">Tampilan</div>
-        ${row("Kata per tampilan", range("style.words", 1, 10, 1, e.words, " kata"))}
-        ${row("Posisi vertikal", range("style.position_y", 0.05, 0.95, 0.01, e.position_y, ""))}
-        ${row("Animasi", sel("style.anim", e.anim, [["none", "Tanpa"], ["fade", "Fade"], ["pop", "Pop"]]))}
+        ${rowIn("Kata per baris", range("style.words", 1, 10, 1, e.words, " kata"))}
+        ${rowIn("Posisi vertikal", range("style.position_y", 0.05, 0.95, 0.01, e.position_y, ""))}
+        ${rowIn("Animasi", sel("style.anim", e.anim, [["none", "Tanpa"], ["fade", "Fade"], ["pop", "Pop"]]))}
         <p class="st-note">Posisi 0 = paling bawah, 1 = paling atas.</p>
       </div>
       <div class="st-ins-foot">
@@ -907,8 +911,8 @@
       `<option value="${esc(x.file)}" ${x.file === a.file ? "selected" : ""}>${esc(x.name)}</option>`)).join("");
     return `<div class="st-ins-head"><div><h3>Audio</h3><p>Musik latar di-loop mengikuti klip.</p></div></div>
       <div class="st-sec">
-        ${row("Musik latar", `<select class="st-sel" data-k="audio.file" data-kind="str">${opts}</select>`)}
-        ${row("Volume musik", range("audio.volume", 0, 200, 1, num(a.volume, 35), "%"))}
+        ${rowIn("Musik latar", `<select class="st-sel" data-k="audio.file" data-kind="str">${opts}</select>`)}
+        ${rowIn("Volume musik", range("audio.volume", 0, 200, 1, num(a.volume, 35), "%"))}
         ${sw("audio.replace", !!a.replace, "Ganti suara asli (tanpa narasi)")}
         <div class="st-upload">
           <input type="file" id="stAudioFile" accept="audio/*" hidden>
