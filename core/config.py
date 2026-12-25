@@ -66,6 +66,14 @@ CAPTION_PRESETS: dict[str, dict] = {
         "uppercase": True,
         "margin_v": 300,
         "blur": 0,
+        "position_y": 0.84,
+        "words": 4,
+        "highlight_mode": "scale",
+        "box": False,
+        "box_color": "000000",
+        "box_opacity": 55,
+        "anim": "pop",
+        "italic": False,
     },
     "tiktok": {
         "label": "TikTok",
@@ -78,6 +86,14 @@ CAPTION_PRESETS: dict[str, dict] = {
         "uppercase": True,
         "margin_v": 320,
         "blur": 0,
+        "position_y": 0.82,
+        "words": 4,
+        "highlight_mode": "scale",
+        "box": False,
+        "box_color": "000000",
+        "box_opacity": 60,
+        "anim": "pop",
+        "italic": False,
     },
     "neon": {
         "label": "Neon",
@@ -90,6 +106,14 @@ CAPTION_PRESETS: dict[str, dict] = {
         "uppercase": True,
         "margin_v": 310,
         "blur": 6,
+        "position_y": 0.83,
+        "words": 4,
+        "highlight_mode": "box",
+        "box": False,
+        "box_color": "120016",
+        "box_opacity": 45,
+        "anim": "pop",
+        "italic": False,
     },
     "minimal": {
         "label": "Minimal",
@@ -102,6 +126,14 @@ CAPTION_PRESETS: dict[str, dict] = {
         "uppercase": False,
         "margin_v": 260,
         "blur": 0,
+        "position_y": 0.86,
+        "words": 5,
+        "highlight_mode": "none",
+        "box": True,
+        "box_color": "000000",
+        "box_opacity": 40,
+        "anim": "fade",
+        "italic": False,
     },
 }
 
@@ -213,6 +245,34 @@ OVERLAY_POSITIONS = {
 }
 AUDIO_REL_PREFIX = "assets/audio/"
 
+# Font harus ada di mesin pengguna; daftar ini aman untuk Windows + fallback
+# libass. Nama lain akan jatuh ke Arial supaya hasil render tidak acak.
+OVERLAY_FONTS = {
+    "Arial", "Impact", "Georgia", "Verdana", "Tahoma", "Trebuchet MS",
+    "Montserrat", "Poppins", "Anton", "Bangers", "Bebas Neue", "Inter",
+    "Plus Jakarta Sans",
+}
+OVERLAY_ANIMS = {"none", "fade", "pop", "slide-up", "slide-down", "zoom-in"}
+CAPTION_HIGHLIGHTS = {"word", "scale", "box", "none"}
+CAPTION_ANIMS = {"none", "fade", "pop"}
+CAPTION_STYLE_KEYS = {
+    "font", "size", "color", "highlight", "highlight_mode", "uppercase",
+    "bold", "italic", "outline", "shadow", "box", "box_color",
+    "box_opacity", "position_y", "words", "anim",
+}
+
+_POS_XY = {
+    "top-left": (0.08, 0.10),
+    "top-center": (0.5, 0.10),
+    "top-right": (0.92, 0.10),
+    "middle-left": (0.08, 0.5),
+    "middle-center": (0.5, 0.5),
+    "middle-right": (0.92, 0.5),
+    "bottom-left": (0.08, 0.88),
+    "bottom-center": (0.5, 0.88),
+    "bottom-right": (0.92, 0.88),
+}
+
 
 def _color(value, default: str = "FFFFFF") -> str:
     text = str(value or "").strip().lstrip("#").upper()
@@ -223,15 +283,45 @@ def _color(value, default: str = "FFFFFF") -> str:
     return default
 
 
+def _font(value, default: str = "Arial") -> str:
+    text = str(value or "").strip()
+    for name in OVERLAY_FONTS:
+        if name.lower() == text.lower():
+            return name
+    return default
+
+
+def _xy(value, axis: str, default: float) -> float:
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return default
+    if num != num:
+        return default
+    return round(max(0.0, min(1.0, num)), 3)
+
+
+def _pos_from_xy(x: float, y: float) -> str:
+    """Kembalikan nama grid terdekat (kompatibilitas klip lama & label UI)."""
+    col = "left" if x < 0.35 else ("right" if x > 0.65 else "center")
+    row = "top" if y < 0.33 else ("bottom" if y > 0.66 else "middle")
+    return f"{row}-{col}"
+
+
 def sanitize_overlays(value) -> list[dict]:
-    """Validasi teks overlay manual per klip (posisi, waktu, warna, ukuran)."""
+    """Validasi layer teks manual per klip.
+
+    Skema v2: posisi bebas (x/y 0..1), font, opasitas, rotasi, outline, kotak
+    latar, dan animasi. `pos` tetap diisi hasil turunan supaya klip lama dan
+    kode gaya lama tetap jalan.
+    """
     out: list[dict] = []
     if not isinstance(value, list):
         return out
-    for raw in value[:24]:
+    for raw in value[:40]:
         if not isinstance(raw, dict):
             continue
-        text = _text(raw.get("text"), "", 200)
+        text = _text(raw.get("text"), "", 400)
         if not text:
             continue
         try:
@@ -245,15 +335,115 @@ def sanitize_overlays(value) -> list[dict]:
         end = max(0.0, min(7200.0, end))
         if end <= start:
             end = start + 1.0
+        pos = _one_of(raw.get("pos"), OVERLAY_POSITIONS, "")
+        base_x, base_y = _POS_XY.get(pos or "bottom-center", (0.5, 0.88))
+        x = _xy(raw.get("x"), "x", base_x)
+        y = _xy(raw.get("y"), "y", base_y)
+        oid = raw.get("id")
+        oid = oid[:40] if isinstance(oid, str) else ""
+        if oid and not all(c.isalnum() or c in "_-" for c in oid):
+            oid = ""
         out.append({
+            **({"id": oid} if oid else {}),
             "text": text,
             "start": round(start, 2),
             "end": round(end, 2),
-            "pos": _one_of(raw.get("pos"), OVERLAY_POSITIONS, "bottom-center"),
-            "size": _int_in(raw.get("size"), 52, 20, 160),
+            "x": x,
+            "y": y,
+            "pos": pos or _pos_from_xy(x, y),
+            "size": _int_in(raw.get("size"), 52, 16, 220),
             "color": _color(raw.get("color"), "FFFFFF"),
+            "font": _font(raw.get("font"), "Arial"),
             "bold": _bool(raw.get("bold"), True),
+            "italic": _bool(raw.get("italic"), False),
+            "uppercase": _bool(raw.get("uppercase"), False),
+            "opacity": _int_in(raw.get("opacity"), 100, 10, 100),
+            "rotate": _int_in(raw.get("rotate"), 0, -180, 180),
+            "outline": _int_in(raw.get("outline"), 3, 0, 16),
+            "shadow": _int_in(raw.get("shadow"), 1, 0, 8),
+            "box": _bool(raw.get("box"), False),
+            "box_color": _color(raw.get("box_color"), "000000"),
+            "box_opacity": _int_in(raw.get("box_opacity"), 55, 0, 100),
+            "anim": _one_of(raw.get("anim"), OVERLAY_ANIMS, "fade"),
         })
+    return out
+
+
+def sanitize_caption_style(value) -> dict:
+    """Validasi gaya caption per klip. Hanya key yang dikirim yang dikembalikan.
+
+    Hasilnya sengaja parsial supaya bisa ditumpuk di atas preset yang dipilih
+    saat render (clip["style"] menang atas preset).
+    """
+    if not isinstance(value, dict):
+        return {}
+    out: dict = {}
+    data = dict(value)
+    # Alias: "primary" dipakai preset lama, "color" dipakai editor baru.
+    if "color" not in data and "primary" in data:
+        data["color"] = data["primary"]
+    if "color" in data:
+        out["color"] = _color(data.get("color"), "FFFFFF")
+    if "highlight" in data:
+        out["highlight"] = _color(data.get("highlight"), "FFD400")
+    if "font" in data:
+        out["font"] = _font(data.get("font"), "Arial")
+    if "size" in data:
+        out["size"] = _int_in(data.get("size"), 92, 36, 180)
+    if "outline" in data:
+        out["outline"] = _int_in(data.get("outline"), 9, 0, 24)
+    if "shadow" in data:
+        out["shadow"] = _int_in(data.get("shadow"), 2, 0, 12)
+    if "box_opacity" in data:
+        out["box_opacity"] = _int_in(data.get("box_opacity"), 55, 0, 100)
+    if "box_color" in data:
+        out["box_color"] = _color(data.get("box_color"), "000000")
+    if "words" in data:
+        out["words"] = _int_in(data.get("words"), 4, 1, 10)
+    for key in ("uppercase", "bold", "italic", "box"):
+        if key in data:
+            out[key] = _bool(data.get(key), key in {"uppercase", "bold"})
+    if "position_y" in data:
+        out["position_y"] = _float_in(data.get("position_y"), 0.84, 0.05, 0.95)
+    if "highlight_mode" in data:
+        out["highlight_mode"] = _one_of(data.get("highlight_mode"),
+                                        CAPTION_HIGHLIGHTS, "scale")
+    if "anim" in data:
+        out["anim"] = _one_of(data.get("anim"), CAPTION_ANIMS, "pop")
+    return out
+
+
+def merge_caption_style(base, extra) -> dict:
+    """Tumpuk override gaya baru di atas gaya tersimpan (partial PATCH aman)."""
+    base = base if isinstance(base, dict) else {}
+    extra = extra if isinstance(extra, dict) else {}
+    return sanitize_caption_style({**base, **extra})
+
+
+def resolve_caption_style(preset: dict, style: dict | None = None) -> dict:
+    """Gabungkan preset + override per klip menjadi nilai siap render."""
+    preset = preset or {}
+    out = {
+        "font": _font(preset.get("font"), "Arial"),
+        "size": _int_in(preset.get("size"), 92, 36, 180),
+        "color": _color(preset.get("primary"), "FFFFFF"),
+        "highlight": _color(preset.get("highlight"), "FFD400"),
+        "uppercase": _bool(preset.get("uppercase"), True),
+        "bold": _bool(preset.get("bold"), True),
+        "italic": _bool(preset.get("italic"), False),
+        "outline": _int_in(preset.get("outline"), 9, 0, 24),
+        "shadow": _int_in(preset.get("shadow"), 2, 0, 12),
+        "blur": _int_in(preset.get("blur"), 0, 0, 20),
+        "box": _bool(preset.get("box"), False),
+        "box_color": _color(preset.get("box_color"), "000000"),
+        "box_opacity": _int_in(preset.get("box_opacity"), 55, 0, 100),
+        "position_y": _float_in(preset.get("position_y"), 0.84, 0.05, 0.95),
+        "words": _int_in(preset.get("words"), 4, 1, 10),
+        "highlight_mode": _one_of(preset.get("highlight_mode"),
+                                  CAPTION_HIGHLIGHTS, "scale"),
+        "anim": _one_of(preset.get("anim"), CAPTION_ANIMS, "pop"),
+    }
+    out.update(sanitize_caption_style(style))
     return out
 
 

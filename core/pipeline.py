@@ -11,6 +11,7 @@ from .config import (
     CAPTION_PRESETS,
     DATA_DIR,
     load_settings,
+    merge_caption_style,
     sanitize_audio_cfg,
     sanitize_overlays,
 )
@@ -799,7 +800,10 @@ class Pipeline:
                         )
                         self._check(job_id)
                         points: list[tuple[float, float]] = []
-                        if render_cfg.get("smart_crop", True) and render_cfg.get("layout", "crop") == "crop":
+                        clip_smart = clip.get("smart_crop")
+                        smart = (bool(render_cfg.get("smart_crop", True))
+                                 if clip_smart is None else bool(clip_smart))
+                        if smart and render_cfg.get("layout", "crop") == "crop":
                             self.store.update(
                                 job_id,
                                 message=f"Klip {clip['id']}: melacak pembicara...")
@@ -840,7 +844,12 @@ class Pipeline:
 
     # ------------------------------------------------------------------ misc
     def update_clip(self, job_id: str, clip_id: str, patch: dict) -> dict:
-        """Edit klip (rentang/judul/hook/caption) lalu reset hasil render-nya."""
+        """Simpan perubahan klip (judul/hook/gaya/teks/audio/rentang).
+
+        `invalidate=False` dipakai autosave studio: hasil render lama tetap
+        dipakai sampai pengguna menekan render. Perubahan rentang waktu selalu
+        membatalkan hasil render karena durasinya sudah tidak cocok.
+        """
         lock = self._lock_for(job_id)
         if not lock.acquire(blocking=False):
             raise MediaError("Klip sedang dirender. Tunggu selesai lalu coba lagi.")
@@ -867,37 +876,62 @@ class Pipeline:
             if end > old_end and src_dur > 0:
                 end = min(end, src_dur)
 
+            range_changed = abs(start - old_start) > 0.001 or abs(end - old_end) > 0.001
+            invalidate = patch.get("invalidate", True) is not False
+            reset = invalidate or range_changed
+
             fields: dict = {
                 "start": round(start, 3),
                 "end": round(end, 3),
-                "status": "candidate",
-                "file": None,
-                "thumb": None,
-                "progress": 0,
-                "error": None,
             }
+            if reset:
+                fields.update({
+                    "status": "candidate",
+                    "file": None,
+                    "thumb": None,
+                    "progress": 0,
+                    "error": None,
+                })
             for key, limit in (("title", 160), ("hook", 160), ("caption", 2000)):
                 if key in patch:
                     value = str(patch.get(key) or "").strip()
                     fields[key] = value[:limit]
             if "overlays" in patch:
                 fields["overlays"] = sanitize_overlays(patch.get("overlays"))
+            if "style" in patch:
+                fields["style"] = merge_caption_style(clip.get("style"), patch.get("style"))
             if "audio" in patch:
                 fields["audio"] = sanitize_audio_cfg(patch.get("audio"))
+            if "smart_crop" in patch:
+                fields["smart_crop"] = bool(patch.get("smart_crop"))
+            if "cover_at" in patch:
+                cover = patch.get("cover_at")
+                if cover is None:
+                    fields["cover_at"] = None
+                else:
+                    try:
+                        cover = float(cover)
+                    except (TypeError, ValueError):
+                        cover = 0.0
+                    if cover != cover:  # NaN guard
+                        cover = 0.0
+                    fields["cover_at"] = round(
+                        max(0.0, min(max(0.0, end - start - 0.05), cover)), 3
+                    )
             self.store.patch_clip(job_id, clip_id, **fields)
 
             job_dir = DATA_DIR / "jobs" / job_id
-            for stale in (job_dir / "clips" / f"{clip_id}.mp4",
-                          job_dir / "clips" / f"{clip_id}.jpg",
-                          job_dir / "previews" / f"{clip_id}.jpg"):
-                try:
-                    stale.unlink(missing_ok=True)
-                except OSError:
-                    pass
-            shutil.rmtree(job_dir / "work" / clip_id, ignore_errors=True)
-            (job_dir / "clips.zip").unlink(missing_ok=True)
+            if reset:
+                for stale in (job_dir / "clips" / f"{clip_id}.mp4",
+                              job_dir / "clips" / f"{clip_id}.jpg",
+                              job_dir / "previews" / f"{clip_id}.jpg"):
+                    try:
+                        stale.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                shutil.rmtree(job_dir / "work" / clip_id, ignore_errors=True)
+                (job_dir / "clips.zip").unlink(missing_ok=True)
 
-            range_changed = abs(start - old_start) > 0.001 or abs(end - old_end) > 0.001
             if range_changed:
                 for stale in (job_dir / "source").glob(f"section_{clip_id}.*"):
                     try:
@@ -913,6 +947,42 @@ class Pipeline:
             updated = self.store.get(job_id) or {}
             return next((c for c in updated.get("clips", [])
                          if c.get("id") == clip_id), {})
+        finally:
+            lock.release()
+
+    def prepare_section(self, job_id: str, clip_id: str, max_height: int = 480) -> dict:
+        """Siapkan potongan video klip untuk preview studio (job dari URL)."""
+        lock = self._lock_for(job_id)
+        if not lock.acquire(blocking=False):
+            raise MediaError("Proses sedang berjalan. Tunggu selesai dulu.")
+        try:
+            job = self.store.get(job_id)
+            if not job:
+                raise MediaError("Job tidak ditemukan.")
+            clip = next((c for c in job.get("clips", []) if c.get("id") == clip_id), None)
+            if not clip:
+                raise MediaError("Klip tidak ditemukan.")
+            source_dir = DATA_DIR / "jobs" / job_id / "source"
+            filename = job.get("source", {}).get("filename")
+            if filename and (source_dir / str(filename)).exists():
+                return {"ok": True, "cached": True}
+            url = str(job.get("source", {}).get("url") or "")
+            if not url:
+                raise MediaError("Sumber video tidak tersedia.")
+            cached = (job.get("sections") or {}).get(clip_id)
+            if cached and (source_dir / str(cached.get("file"))).exists():
+                return {"ok": True, "cached": True}
+            ensure_ffmpeg()
+            path, base = download_section(
+                url, source_dir, f"section_{clip_id}",
+                float(clip.get("start") or 0.0), float(clip.get("end") or 0.0),
+                max_height=max_height,
+                is_cancelled=lambda: self._cancelled(job_id),
+            )
+            sections = dict(job.get("sections") or {})
+            sections[clip_id] = {"file": path.name, "start": round(base, 3)}
+            self.store.update(job_id, sections=sections)
+            return {"ok": True, "cached": False, "start": round(base, 3)}
         finally:
             lock.release()
 

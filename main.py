@@ -8,6 +8,7 @@ import uuid
 import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -18,6 +19,7 @@ from core.config import (
     CAPTION_PRESETS,
     DATA_DIR,
     load_settings,
+    resolve_caption_style,
     sanitize_render_cfg,
 )
 from core.media import MediaError
@@ -418,6 +420,122 @@ def clip_srt(job_id: str, clip_id: str):
 @app.get("/api/jobs/{job_id}/clips/{clip_id}/vtt")
 def clip_vtt(job_id: str, clip_id: str):
     return _caption_response(job_id, clip_id, "vtt")
+
+
+def _clip_source_info(job: dict, clip: dict) -> dict:
+    """URL video untuk preview studio + offset waktu absolut video tsb.
+
+    clip_time = video.currentTime + offset - clip.start
+    """
+    job_id = job["id"]
+    jdir = DATA_DIR / "jobs" / job_id
+    src = job.get("source") or {}
+    start = float(clip.get("start") or 0.0)
+    end = float(clip.get("end") or 0.0)
+    info = {
+        "clip_id": clip.get("id"),
+        "start": round(start, 3),
+        "end": round(end, 3),
+        "duration": round(max(0.0, end - start), 3),
+        "offset": 0.0,
+        "url": "",
+        "kind": "none",
+        "rendered": "",
+        "preview": "",
+        "needs_section": False,
+    }
+    if clip.get("preview"):
+        info["preview"] = "/media/" + str(clip["preview"]).replace("\\", "/")
+    if clip.get("file"):
+        info["rendered"] = "/media/" + str(clip["file"]).replace("\\", "/")
+
+    filename = str(src.get("filename") or "")
+    if filename:
+        local = jdir / "source" / filename
+        if local.exists():
+            info.update({
+                "url": f"/media/jobs/{job_id}/source/{quote(filename)}",
+                "offset": 0.0,
+                "kind": "source",
+            })
+            return info
+
+    sec = (job.get("sections") or {}).get(clip.get("id"))
+    if isinstance(sec, dict) and sec.get("file"):
+        local = jdir / "source" / str(sec["file"])
+        if local.exists():
+            info.update({
+                "url": f"/media/jobs/{job_id}/source/{quote(str(sec['file']))}",
+                "offset": float(sec.get("start") or 0.0),
+                "kind": "section",
+            })
+            return info
+
+    if info["rendered"]:
+        info.update({
+            "url": info["rendered"],
+            "offset": start,
+            "kind": "rendered",
+        })
+        return info
+
+    info["needs_section"] = bool(src.get("url"))
+    return info
+
+
+@app.get("/api/jobs/{job_id}/clips/{clip_id}/source")
+def clip_source(job_id: str, clip_id: str):
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    clip = _find_clip(job, clip_id)
+    return _clip_source_info(job, clip)
+
+
+@app.post("/api/jobs/{job_id}/clips/{clip_id}/section")
+def clip_section(job_id: str, clip_id: str):
+    """Unduh potongan video klip (job URL) untuk dipakai preview studio."""
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    _find_clip(job, clip_id)
+    try:
+        pipeline.prepare_section(job_id, clip_id, max_height=480)
+    except MediaError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    fresh = store.get(job_id)
+    if not fresh:
+        raise HTTPException(404, "Job tidak ditemukan")
+    return _clip_source_info(fresh, _find_clip(fresh, clip_id))
+
+
+@app.get("/api/jobs/{job_id}/clips/{clip_id}/words")
+def clip_words_api(job_id: str, clip_id: str):
+    """Data kata + gaya caption efektif untuk preview studio."""
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan")
+    clip = _find_clip(job, clip_id)
+    start = float(clip.get("start") or 0.0)
+    end = float(clip.get("end") or 0.0)
+    preset_key = load_settings()["render"].get("preset", "hormozi")
+    if preset_key not in CAPTION_PRESETS:
+        preset_key = "hormozi"
+    preset = CAPTION_PRESETS[preset_key]
+    return {
+        "clip_id": clip_id,
+        "start": round(start, 3),
+        "end": round(end, 3),
+        "duration": round(max(0.0, end - start), 3),
+        "words": clip_words(job, clip),
+        "style": clip.get("style") or {},
+        "preset_key": preset_key,
+        "preset": preset,
+        "effective": resolve_caption_style(preset, clip.get("style")),
+        "hook": clip.get("hook") or "",
+        "caption": clip.get("caption") or "",
+        "smart_crop": clip.get("smart_crop"),
+    }
 
 
 @app.get("/api/jobs/{job_id}/zip")

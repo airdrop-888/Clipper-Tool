@@ -177,10 +177,13 @@ class OverlayTest(unittest.TestCase):
         self.assertEqual(len(ov), 1)
         self.assertEqual(ov[0]["start"], 0.0)
         self.assertEqual(ov[0]["end"], 7200.0)
-        self.assertEqual(ov[0]["size"], 160)
+        self.assertEqual(ov[0]["size"], 220)
         self.assertEqual(ov[0]["color"], "FFFFFF")
         self.assertEqual(ov[0]["pos"], "bottom-center")
         self.assertTrue(ov[0]["bold"])
+        self.assertEqual(ov[0]["x"], 0.5)
+        self.assertEqual(ov[0]["y"], 0.88)
+        self.assertEqual(ov[0]["anim"], "fade")
 
     def test_sanitize_drops_junk(self) -> None:
         self.assertEqual(sanitize_overlays("bukan list"), [])
@@ -196,7 +199,7 @@ class OverlayTest(unittest.TestCase):
                        "bold": True}],
         )
         self.assertIn("Dialogue: 3,", ass)
-        self.assertIn("\\an8", ass)
+        self.assertIn("\\an5\\pos(540,192)", ass)
         self.assertIn("&H000000FF", ass)
         self.assertIn("PROMO", ass)
 

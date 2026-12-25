@@ -104,10 +104,31 @@ siapa pun yang ingin memotong video panjang tanpa biaya bulanan.
   pilih **per durasi** (mis. 15 detik/bagian) atau **jumlah bagian**, untuk
   seluruh video atau dari klip tertentu. Preview langsung menampilkan perkiraan
   jumlah & panjang bagian.
-- **Editor klip**: klik **Editor** pada klip untuk menambah **teks overlay**
-  (teks sendiri, bukan caption — banyak teks, posisi, ukuran, warna, tebal, dan
-  rentang waktu masing-masing) plus **musik latar** (loop otomatis, atur volume,
-  atau ganti suara asli). Bisa upload/pilih/hapus file audio dari panel editor.
+- **Edit Studio** — klik **Edit Studio** pada klip untuk membuka editor penuh
+  satu layar: rail semua klip di kiri, panggung preview 9:16 di tengah, timeline
+  berlapis (teks, caption per kata, audio) di bawah, dan inspector bertab
+  (**Teks / Caption / Audio / Skill / Klip**) di kanan. Semua perubahan
+  tersimpan otomatis (±800 ms) tanpa menghapus hasil render lama.
+- **Layer teks** (banyak sekaligus): teks sendiri, bukan caption — posisi
+  bebas, ukuran, warna, tebal/miring, outline, bayangan, kotak latar, rotasi,
+  dan animasi masuk (pop, slide-up, slide-left, fade). Bisa digeser langsung
+  di preview.
+- **Gaya caption per klip**: 4 preset (Hormozi, TikTok, Neon, Minimal) plus
+  override font, ukuran, warna, kapital, tebal/miring, outline, bayangan,
+  kotak, posisi vertikal, jumlah kata per baris, mode sorotan
+  (warna / besar+warna / kotak), warna sorotan, dan animasi (tanpa / fade /
+  pop).
+- **Timeline**: ruler dengan zoom, blok teks & blok caption bisa diklik untuk
+  melompat ke waktunya, playhead merah, dan tombol geser awal/akhir klip.
+- **Skill Packs lokal**: Auto Reframe, Smart Hook, Smart Cover, Smart Caption —
+  semuanya berjalan di komputer ini, tanpa panggilan cloud.
+- **Smart Cover**: pilih frame poster klip (Pakai playhead atau otomatis) —
+  thumbnail 9:16 dibuat dari waktu itu, bukan thumbnail acak.
+- **Musik latar** per klip: loop otomatis, atur volume, atau ganti suara asli;
+  upload/pilih/hapus file audio langsung dari tab Audio.
+- **Deep link editor**: `#studio/<job>/<clip>?t=12.5` membuka klip di detik
+  tertentu, dan `?tab=caption` (atau `teks/audio/skill/klip`) langsung membuka
+  tab inspector yang diinginkan.
 - **Edit per klip**: ubah rentang, judul, hook, atau koreksi caption tanpa
   transkrip ulang. Timing kata dibagi otomatis.
 - **Hapus klip** per item (hasil render ikut dibersihkan).
@@ -134,6 +155,24 @@ siapa pun yang ingin memotong video panjang tanpa biaya bulanan.
 </p>
 
 <p align="center"><em>Kandidat klip, poster hook-only, dan kontrol render dalam satu layar.</em></p>
+
+**Edit Studio** — satu klip, satu layar, semua kontrol:
+
+<p align="center">
+  <img src="docs/studio-teks.png" width="900" alt="Edit Studio: rail klip, panggung 9:16, timeline, inspector layer teks">
+</p>
+
+<p align="center"><em>Rail klip di kiri, panggung 9:16 di tengah, timeline berlapis di bawah, inspector di kanan.</em></p>
+
+| Caption | Skill Packs |
+|---|---|
+| ![Tab caption](docs/studio-caption.png) | ![Tab skill](docs/studio-skill.png) |
+
+<p align="center">
+  <img src="docs/studio-klip.png" width="900" alt="Tab klip: rentang, judul, hook, caption, dan hasil render">
+</p>
+
+<p align="center"><em>Tab Klip: rentang, judul, hook, caption, dan status render.</em></p>
 
 ---
 
@@ -201,12 +240,21 @@ Buka `http://127.0.0.1:7860`.
    atau **ZIP semua** untuk mengambil semuanya.
 5. Klik **Salin** untuk mendapatkan caption singkat + hashtag siap tempel.
 
-**Editor & potong cepat**
+**Edit Studio & potong cepat**
 
 - Ingin bagian rapi sendiri? Klik **Potong otomatis** (di header proyek), pilih
   **per durasi** (mis. 15 detik) atau **jumlah bagian**, lalu **Potong**.
-- Klik **Editor** pada klip untuk menambah **teks overlay** dan **musik latar**,
-  lalu **Simpan & render** untuk menerapkan langsung ke video.
+- Klik **Edit Studio** pada klip untuk membuka editor penuh. Semua perubahan
+  tersimpan otomatis — tidak perlu klik Simpan sebelum pindah klip.
+  - **Teks**: tambah layer, ketik teksnya, geser di preview, atur gaya dan
+    animasi masuk.
+  - **Caption**: pilih preset, lalu sesuaikan tipografi, sorotan kata, posisi
+    vertikal, dan jumlah kata per baris.
+  - **Audio**: pilih musik latar, atur volume, atau ganti suara asli.
+  - **Skill**: Auto Reframe, Smart Hook, Smart Cover, Smart Caption.
+  - **Klip**: rentang, judul, hook, koreksi caption, dan tombol render.
+- Klik **Render klip** di kanan atas studio untuk menerapkan semua perubahan ke
+  MP4. Hasil render lama tetap ada sampai render baru selesai.
 - Klik **Hapus** pada klip untuk membuang klip yang tidak dipakai.
 
 **Tips**
@@ -264,7 +312,11 @@ core/
   errors.py             pesan error ramah + log teknis
 models/                 model deteksi wajah YuNet (232 KB)
 static/                 UI (HTML/CSS/JS, tanpa build step)
-tests/                  smoke test (unittest)
+  studio.css            layout Edit Studio (rail, stage, timeline, inspector)
+  studio.js             logika studio: timeline, caption, overlay, autosave
+tests/                  smoke test + test studio (unittest)
+tools/
+  screenshot_studio.py  screenshot Edit Studio via Chrome DevTools (docs/)
 docs/                   screenshot untuk dokumentasi
 data/                   job, audio, klip, preview (gitignored)
 ```
@@ -277,11 +329,22 @@ data/                   job, audio, klip, preview (gitignored)
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Tes mencakup validasi setting, pemetaan error, output SRT/VTT, dan mode poster
-(hook saja tanpa caption). Tidak butuh ffmpeg, GPU, atau jaringan.
+Tes mencakup validasi setting, pemetaan error, output SRT/VTT, mode poster
+(hook saja tanpa caption), serta gaya caption per klip dan overlay v2
+(animasi, kotak, id stabil, posisi `MarginV`/`\pos`). Tidak butuh ffmpeg, GPU,
+atau jaringan.
 
 CI berjalan otomatis di GitHub Actions (Windows + Python 3.12) untuk setiap
 push dan pull request.
+
+Screenshot dokumentasi dibuat otomatis, bukan hasil potong-tempel manual:
+
+```bat
+.venv\Scripts\python.exe tools\screenshot_studio.py --job job_xxxx --seek 2.4 --all --out docs
+```
+
+Skrip itu membuka Chrome headless lewat CDP, menunggu frame video benar-benar
+siap, lalu menyimpan `docs/studio-teks.png` dan kawan-kawan pada 1440×1000.
 
 ---
 

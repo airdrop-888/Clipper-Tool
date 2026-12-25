@@ -18,6 +18,15 @@ from .textfix import (
 )
 
 
+def poster_time(duration: float, cover_at=None) -> float:
+    """Waktu frame poster: `cover_at` (detik relatif klip) atau 30% durasi."""
+    duration = max(0.0, float(duration or 0.0))
+    base = min(0.9, max(0.25, duration * 0.3)) if duration else 0.0
+    if isinstance(cover_at, (int, float)) and cover_at == cover_at:
+        base = min(max(0.0, float(cover_at)), max(0.0, duration - 0.05))
+    return base
+
+
 def _words_in_range(job: dict, start: float, end: float) -> list[dict]:
     tr = job.get("transcript") or {}
     words: list[dict] = []
@@ -237,6 +246,7 @@ def render_clip(job: dict, clip: dict, render_cfg: dict, on_progress=None,
     ass_text = build_ass(
         words, duration, preset, width, height,
         hook=hook, watermark=watermark, overlays=overlays,
+        style=clip.get("style") if isinstance(clip.get("style"), dict) else None,
     )
     ass_path = work_dir / "sub.ass"
     ass_path.write_text(ass_text, encoding="utf-8")
@@ -256,13 +266,15 @@ def render_clip(job: dict, clip: dict, render_cfg: dict, on_progress=None,
 
     # Poster/thumbnail diambil dari frame bersih dengan hook saja (tanpa
     # caption), supaya saat video belum diputar tidak ada dua blok teks
-    # bertumpuk di kartu klip.
-    poster_at = min(0.9, max(0.25, duration * 0.3))
+    # bertumpuk di kartu klip. `cover_at` (detik relatif klip) menang atas
+    # waktu otomatis; dipakai skill Smart Cover di studio.
+    poster_at = poster_time(duration, clip.get("cover_at"))
 
     def make_poster() -> bool:
         poster_ass = build_ass(
             words, duration, preset, width, height,
             hook=hook, watermark=watermark, captions=False, overlays=overlays,
+            style=clip.get("style") if isinstance(clip.get("style"), dict) else None,
         )
         (work_dir / "poster.ass").write_text(poster_ass, encoding="utf-8")
         pgraph = _filter_graph(layout, width, height, fps, crop_x, crop_y,
