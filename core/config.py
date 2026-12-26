@@ -42,6 +42,7 @@ DEFAULT_SETTINGS: dict = {
         "loudnorm": True,
         "hook": True,
         "smart_crop": True,
+        "auto_render": True,
         "watermark_text": "",
         "watermark_pos": "top-right",
         "watermark_opacity": 55,
@@ -475,6 +476,7 @@ def sanitize_render_cfg(cfg: dict) -> dict:
     out["crf"] = _int_in(data.get("crf"), base["crf"], 14, 32)
     out["hook"] = _bool(data.get("hook"), base["hook"])
     out["smart_crop"] = _bool(data.get("smart_crop"), base["smart_crop"])
+    out["auto_render"] = _bool(data.get("auto_render"), base["auto_render"])
     out["loudnorm"] = _bool(data.get("loudnorm"), base["loudnorm"])
     out["watermark_text"] = _text(data.get("watermark_text"), "", 120)
     out["watermark_pos"] = _one_of(data.get("watermark_pos"), WM_POSITIONS,

@@ -7,6 +7,7 @@ import math
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 import wave
 from pathlib import Path
@@ -329,8 +330,33 @@ def download_section(url: str, dest_dir: Path, name: str, start: float, end: flo
         "noplaylist": True,
     })
     _cookie_opts(opts)
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        ydl.extract_info(url, download=True)
+    def _clean_parts() -> None:
+        # `.part`/`.ytdl` sisa unduhan gagal bisa membuat retry crash lagi.
+        for junk in list(dest_dir.glob(f"{name}.*")):
+            if junk.suffix.lower() in {".part", ".ytdl"}:
+                try:
+                    junk.unlink()
+                except OSError:
+                    pass
+
+    last_exc: Exception | None = None
+    for attempt in (1, 2):
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                ydl.extract_info(url, download=True)
+            last_exc = None
+            break
+        except Cancelled:
+            raise
+        except Exception as exc:
+            last_exc = exc
+            _clean_parts()
+            if attempt == 1:
+                if progress_cb:
+                    progress_cb(0.0, "Unduhan bagian gagal, mencoba ulang...")
+                time.sleep(1.5)
+    if last_exc is not None:
+        raise MediaError(f"Gagal mengunduh bagian video: {last_exc}")
 
     files = sorted(
         [p for p in dest_dir.glob(f"{name}.*")

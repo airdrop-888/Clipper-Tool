@@ -698,9 +698,11 @@ function buildClips(job, clips) {
     const scoreCls = score >= 85 ? "hi" : score >= 70 ? "mid" : "lo";
     let media;
     if (done) {
-      media = `<video src="/media/${esc(clip.file)}"
-                ${clip.thumb ? `poster="/media/${esc(clip.thumb)}"` : ""}
-                controls preload="metadata" playsinline></video>`;
+      const poster = clip.thumb || clip.preview;
+      media = `<a class="thumb-open" href="/media/${esc(clip.file)}" target="_blank" rel="noopener" title="Putar hasil render">
+                 <img src="/media/${esc(poster || "")}" loading="lazy" alt="" />
+                 <span class="thumb-play" aria-hidden="true">${icon("play")}</span>
+               </a>`;
     } else if (clip.preview) {
       media = `<img src="/media/${esc(clip.preview)}" loading="lazy" alt="" />`;
     } else {
@@ -1463,6 +1465,9 @@ function openSettings() {
           <div class="field"><label>Fokus pembicara</label>
             <label class="switch"><input type="checkbox" id="setSmart" ${r.smart_crop !== false ? "checked" : ""} /> crop mengikuti orang yang bicara</label>
           </div>
+          <div class="field"><label>Render otomatis</label>
+            <label class="switch"><input type="checkbox" id="setAutoRender" ${r.auto_render !== false ? "checked" : ""} /> langsung render semua klip setelah analisis</label>
+          </div>
           <div class="field"><label>Kualitas unduhan</label>
             <select id="setHeight">
               <option value="360" ${Number(dl.max_height) === 360 ? "selected" : ""}>360p (paling cepat)</option>
@@ -1569,6 +1574,7 @@ async function saveSettings() {
       preset: $("#setPreset").value,
       layout: $("#setLayout").value,
       smart_crop: $("#setSmart").checked,
+      auto_render: $("#setAutoRender").checked,
       watermark_text: $("#setWmText").value.trim(),
       watermark_pos: $("#setWmPos").value,
       watermark_opacity: Math.min(100, Math.max(5, Number($("#setWmOpacity").value) || 55)),

@@ -94,6 +94,14 @@ siapa pun yang ingin memotong video panjang tanpa biaya bulanan.
   (YuNet + gerak mulut antar wajah).
 - **Subtitle karaoke** per kata, 4 gaya: Hormozi, TikTok, Neon, Minimal.
 - **Hook overlay** di awal klip.
+- **Render otomatis**: begitu analisis selesai (termasuk setelah transkrip ulang,
+  analisis ulang, dan potong otomatis), semua klip langsung dirender jadi MP4
+  dengan poster hook — tidak perlu klik Render satu per satu. Bisa dimatikan di
+  **Pengaturan → Tampilan & unduhan → Render otomatis**.
+- **Judul SEO otomatis**: judul diambil dari kalimat utuh di transkrip klip
+  (bukan potongan kalimat), Title Case, unik antar klip, dan panjangnya
+  menyesuaikan skor viral — skor tinggi boleh lebih deskriptif, skor rendah
+  dibuat padat.
 - **Watermark**: teks (6 posisi + opacity) dan logo PNG/JPG/WEBP.
 - **Loudness normalization** −14 LUFS agar volume konsisten.
 - **Pilih cara proses sebelum upload**: saat video di-*drag & drop* (atau dipilih),
@@ -277,7 +285,7 @@ Klik **⚙ Pengaturan**.
 | Bahasa audio | `auto` atau pilih bahasa (Indonesia, Inggris, dll.) |
 | LLM | Base URL, model, API key (OpenAI-compatible, opsional) |
 | Analisis | Jumlah klip target, durasi minimum/maksimum |
-| Render | Gaya caption, layout, hook overlay, fokus pembicara |
+| Render | Gaya caption, layout, hook overlay, fokus pembicara, render otomatis |
 | Kualitas unduhan | `360/480/720/1080p` (default 720p) |
 | Watermark | Teks, posisi, opacity, dan upload logo |
 | Penyimpanan | Ukuran data, rincian per proyek, sisa disk, hapus cache |

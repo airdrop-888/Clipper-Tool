@@ -14,6 +14,7 @@ from .config import (
     merge_caption_style,
     sanitize_audio_cfg,
     sanitize_overlays,
+    sanitize_render_cfg,
 )
 from .errors import friendly_error, log_exception
 from .framing import speaker_crop_points
@@ -29,6 +30,7 @@ from .media import (
     rms_per_second,
 )
 from .render import render_clip
+from .seo import apply_seo_titles
 from .split import plan_split
 from .store import JobStore
 from .textfix import (
@@ -174,6 +176,24 @@ class Pipeline:
         """Buat thumbnail per klip di background (tidak menahan status ready)."""
         self.preview_pool.submit(self._run_previews, job_id)
 
+    def _auto_render(self, job_id: str, clips: list[dict]) -> bool:
+        """Render semua klip baru otomatis (default menyala di pengaturan)."""
+        if not clips:
+            return False
+        try:
+            rcfg = load_settings().get("render") or {}
+        except Exception:
+            return False
+        if rcfg.get("auto_render") is False:
+            return False
+        ids = [c["id"] for c in clips if not c.get("file")]
+        if not ids:
+            return False
+        cfg = sanitize_render_cfg({k: v for k, v in rcfg.items() if k != "auto_render"})
+        cfg["_auto"] = True
+        self.submit_render(job_id, ids, cfg)
+        return True
+
     # --------------------------------------------------------------- pipeline
     def _run_ingest(self, job_id: str, local_file: Path | None) -> None:
         lock = self._lock_for(job_id)
@@ -269,11 +289,13 @@ class Pipeline:
                     svalue = 15.0 if smode == "duration" else 4.0
                 clips = self._split_clips(probe["duration"], [], smode, svalue,
                                           0.0, probe["duration"])
+                apply_seo_titles(clips)
                 self.store.update(
                     job_id, clips=clips, sections={}, analysis_mode="split",
                     status="ready", progress=100, error=None,
-                    message=f"{len(clips)} bagian siap. Atur lalu klik render.")
+                    message=f"{len(clips)} bagian siap. Render otomatis...")
                 self.submit_previews(job_id)
+                self._auto_render(job_id, clips)
                 return
             self._check(job_id)
 
@@ -357,6 +379,7 @@ class Pipeline:
             )
             if not clips:
                 raise MediaError("Tidak ada kandidat klip yang lolos skor. Coba durasi lain.")
+            apply_seo_titles(clips, transcript)
             self._check(job_id)
 
             if video_file is not None:
@@ -380,7 +403,7 @@ class Pipeline:
             self.store.update(
                 job_id, clips=clips, analysis_mode=mode, sections={},
                 status="ready", progress=100,
-                message=f"{len(clips)} kandidat klip siap. Pilih lalu render.",
+                message=f"{len(clips)} kandidat klip siap. Render otomatis...",
                 transcript={
                     "language": transcript["language"],
                     "language_probability": transcript["language_probability"],
@@ -388,6 +411,7 @@ class Pipeline:
                     "text": transcript["text"],
                 },
             )
+            self._auto_render(job_id, clips)
         except Cancelled:
             self.store.update(job_id, status="cancelled", message="Dibatalkan.",
                               error=None)
@@ -426,6 +450,7 @@ class Pipeline:
             clips, mode = self._analyze_with_fallback(
                 transcript, job["source"]["duration"],
                 count, min_sec, max_sec, energy, llm)
+            apply_seo_titles(clips, transcript)
             pdir = job_dir / "previews"
             pdir.mkdir(parents=True, exist_ok=True)
             src = job_dir / "source" / str(job["source"].get("filename") or "")
@@ -446,6 +471,7 @@ class Pipeline:
             (job_dir / "clips.zip").unlink(missing_ok=True)
             if any(not c.get("preview") for c in clips):
                 self.submit_previews(job_id)
+            self._auto_render(job_id, clips)
         except Exception as exc:
             log_exception(f"reanalyze {job_id}", exc)
             self.store.update(job_id, status="error", error=friendly_error(exc),
@@ -516,6 +542,7 @@ class Pipeline:
                     energy, settings.get("llm"))
                 if not clips:
                     raise MediaError("Tidak ada kandidat klip yang lolos skor.")
+                apply_seo_titles(clips, transcript)
                 self._check(job_id)
 
                 for clip in clips:
@@ -541,9 +568,10 @@ class Pipeline:
                     },
                     clips=clips, analysis_mode=mode, sections={},
                     status="ready", progress=100,
-                    message=f"{len(clips)} klip baru dari transkrip ulang. Render lagi untuk caption baru.",
+                    message=f"{len(clips)} klip baru dari transkrip ulang. Render otomatis...",
                 )
                 self.submit_previews(job_id)
+                self._auto_render(job_id, clips)
             except Cancelled:
                 self.store.update(job_id, status="cancelled", message="Dibatalkan.",
                                   error=None)
@@ -623,6 +651,7 @@ class Pipeline:
 
             segments = (job.get("transcript") or {}).get("segments", [])
             clips = self._split_clips(duration, segments, mode, value, start, end)
+            apply_seo_titles(clips)
 
             job_dir = DATA_DIR / "jobs" / job_id
             for sub in ("clips", "work", "previews"):
@@ -637,8 +666,9 @@ class Pipeline:
             self.store.update(
                 job_id, clips=clips, sections={}, status="ready", progress=100,
                 analysis_mode="split", error=None,
-                message=f"{len(clips)} bagian siap. Atur lalu klik render.")
+                message=f"{len(clips)} bagian siap. Render otomatis...")
             self.submit_previews(job_id)
+            self._auto_render(job_id, clips)
         except MediaError as exc:
             self.store.update(job_id, message=str(exc))
         except Exception as exc:
@@ -786,47 +816,60 @@ class Pipeline:
                     self.store.update(job_id, message=f"Klip {cid}: {msg}")
 
                 max_height = int(load_settings()["download"].get("max_height", 720))
+                auto = bool(render_cfg.get("_auto"))
+                label = "Render otomatis" if auto else "Render"
                 self.store.update(job_id, status="rendering", progress=0,
-                                  message=f"Render 0/{len(targets)} klip...")
+                                  message=f"{label} 0/{len(targets)} klip...")
                 for i, clip in enumerate(targets):
                     self._check(job_id)
                     self.store.patch_clip(job_id, clip["id"], status="rendering",
                                           error=None, file=None, thumb=None,
                                           progress=0)
-                    try:
-                        source_path, offset = self._section_for(
-                            job, clip, max_height,
-                            progress_cb=lambda pct, msg, cid=clip["id"]: dl_progress(cid, pct, msg),
-                        )
-                        self._check(job_id)
-                        points: list[tuple[float, float]] = []
-                        clip_smart = clip.get("smart_crop")
-                        smart = (bool(render_cfg.get("smart_crop", True))
-                                 if clip_smart is None else bool(clip_smart))
-                        if smart and render_cfg.get("layout", "crop") == "crop":
-                            self.store.update(
-                                job_id,
-                                message=f"Klip {clip['id']}: melacak pembicara...")
-                            c_start = max(0.0, float(clip["start"]) - offset)
-                            c_end = max(c_start + 1.0, float(clip["end"]) - offset)
-                            points = speaker_crop_points(
-                                source_path, c_start, max(1.0, c_end - c_start))
+                    # Unduhan bagian video kadang gagal sesaat: coba ulang sekali
+                    # (percobaan kedua tanpa pelacakan pembicara supaya cepat).
+                    for attempt in (1, 2):
+                        try:
+                            source_path, offset = self._section_for(
+                                job, clip, max_height,
+                                progress_cb=lambda pct, msg, cid=clip["id"]: dl_progress(cid, pct, msg),
+                            )
                             self._check(job_id)
-                        result = render_clip(
-                            job, clip, render_cfg, hook_for(clip["id"]),
-                            source_path=source_path, offset=offset,
-                            crop_points=points or None,
-                        )
-                        self.store.patch_clip(job_id, clip["id"], status="done",
-                                              progress=100, **result)
-                    except Cancelled:
-                        raise
-                    except Exception as exc:
-                        log_exception(f"render {job_id}/{clip['id']}", exc)
-                        self.store.patch_clip(job_id, clip["id"], status="error",
-                                              error=friendly_error(exc))
+                            points: list[tuple[float, float]] = []
+                            clip_smart = clip.get("smart_crop")
+                            smart = (bool(render_cfg.get("smart_crop", True))
+                                     if clip_smart is None else bool(clip_smart))
+                            if attempt == 1 and smart and render_cfg.get("layout", "crop") == "crop":
+                                self.store.update(
+                                    job_id,
+                                    message=f"Klip {clip['id']}: melacak pembicara...")
+                                c_start = max(0.0, float(clip["start"]) - offset)
+                                c_end = max(c_start + 1.0, float(clip["end"]) - offset)
+                                points = speaker_crop_points(
+                                    source_path, c_start, max(1.0, c_end - c_start))
+                                self._check(job_id)
+                            result = render_clip(
+                                job, clip, render_cfg, hook_for(clip["id"]),
+                                source_path=source_path, offset=offset,
+                                crop_points=points or None,
+                            )
+                            self.store.patch_clip(job_id, clip["id"], status="done",
+                                                  progress=100, error=None, **result)
+                            break
+                        except Cancelled:
+                            raise
+                        except Exception as exc:
+                            if attempt == 1:
+                                log_exception(f"render-retry {job_id}/{clip['id']}", exc)
+                                self.store.update(
+                                    job_id,
+                                    message=f"Klip {clip['id']}: gagal, mencoba ulang...")
+                                self.store.patch_clip(job_id, clip["id"], progress=0)
+                                continue
+                            log_exception(f"render {job_id}/{clip['id']}", exc)
+                            self.store.patch_clip(job_id, clip["id"], status="error",
+                                                  error=friendly_error(exc))
                     self.store.update(job_id, progress=round((i + 1) / len(targets) * 100, 1),
-                                      message=f"Render {i + 1}/{len(targets)} klip...")
+                                      message=f"{label} {i + 1}/{len(targets)} klip...")
                 self.store.update(job_id, status="ready", progress=100,
                                   message="Render selesai. Klik klip untuk download.")
             except Cancelled:

@@ -15,6 +15,7 @@ from core.config import (
     sanitize_render_cfg,
 )
 from core.errors import friendly_error
+from core.seo import apply_seo_titles, seo_title
 from core.split import plan_split
 from core.subtitles import build_ass, build_srt, build_vtt
 from core.transcribe import _plausible_speech
@@ -210,6 +211,46 @@ class OverlayTest(unittest.TestCase):
         self.assertFalse(good["replace"])
         self.assertEqual(sanitize_audio_cfg({"file": "../../etc/passwd"})["file"], "")
         self.assertEqual(sanitize_audio_cfg({"file": "assets/logo.png"})["file"], "")
+
+
+class SeoTitleTest(unittest.TestCase):
+    TR = {
+        "segments": [
+            {"start": 0.0, "end": 3.0, "words": [
+                {"word": "Jadi", "start": 0.0, "end": 0.3},
+                {"word": "tiga", "start": 0.3, "end": 0.6},
+                {"word": "kesalahan", "start": 0.6, "end": 1.0},
+                {"word": "fatal", "start": 1.0, "end": 1.4},
+                {"word": "waktu", "start": 1.4, "end": 1.8},
+                {"word": "mulai", "start": 1.8, "end": 2.2},
+                {"word": "investasi.", "start": 2.2, "end": 2.6},
+            ]},
+        ],
+    }
+
+    def test_full_sentence_from_transcript(self) -> None:
+        title = seo_title({"start": 0, "end": 3, "score": 90, "hook": "Jadi tiga"}, None, self.TR)
+        self.assertEqual(title, "Tiga Kesalahan Fatal Waktu Mulai Investasi")
+
+    def test_no_trailing_conjunction(self) -> None:
+        title = seo_title({"score": 80, "title": "Ini yang harus kamu tahu dan"}, None)
+        self.assertFalse(title.lower().endswith(" dan"))
+        self.assertTrue(title)
+
+    def test_question_mark(self) -> None:
+        title = seo_title({"score": 70, "title": "kenapa orang gagal terus"}, None)
+        self.assertTrue(title.endswith("?"))
+
+    def test_titles_are_unique(self) -> None:
+        clips = [{"score": 90, "title": "Tips investasi pemula"},
+                 {"score": 80, "title": "Tips investasi pemula"}]
+        apply_seo_titles(clips)
+        self.assertEqual(len({c["title"].lower() for c in clips}), 2)
+
+    def test_auto_render_default_on(self) -> None:
+        self.assertTrue(DEFAULT_SETTINGS["render"]["auto_render"])
+        self.assertTrue(sanitize_render_cfg({})["auto_render"])
+        self.assertFalse(sanitize_render_cfg({"auto_render": False})["auto_render"])
 
 
 if __name__ == "__main__":
