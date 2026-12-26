@@ -749,29 +749,35 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary)
 .clip-tr summary svg { width: 13px; height: 13px; flex: 0 0 auto; color: var(--faint); }
 .clip-tr summary:hover { background: #fff; color: var(--primary); }
 
-.clip-foot {
-  display: flex; flex-direction: column; align-items: stretch; gap: 9px;
-  margin-top: auto; padding-top: 11px; border-top: 1px solid var(--line-soft);
+.clip-body { gap: 9px; padding: 12px 13px 13px; }
+.clip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.clip-score {
+  font-size: 21px; font-weight: 800; line-height: 1; letter-spacing: -.02em;
+  color: #16A34A; font-variant-numeric: tabular-nums;
 }
-.clip-statusrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.clip-score.mid { color: #D97706; }
+.clip-score.lo { color: #94A3B8; }
+.clip-title { font-size: 13px; line-height: 1.42; }
+.clip-hook { font-size: 11.5px; }
+.clip-statusrow {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: auto; padding-top: 9px; border-top: 1px solid var(--line-soft);
+}
 .clip-dur { font-size: 11px; font-weight: 500; color: var(--faint); letter-spacing: .01em; }
 .clip-primary { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .clip-primary.single { grid-template-columns: 1fr; }
 .clip-primary .btn { width: 100%; }
-.clip-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 6px; }
+
+.clip-tools { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
 .clip-tools .btn {
-  width: 100%; padding: 6px 5px; font-size: 11.5px; font-weight: 600;
-  color: #475569; background: var(--canvas);
-  border-color: var(--line-soft); box-shadow: none;
+  width: 29px; height: 29px; padding: 0; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border-color: transparent; box-shadow: none; color: var(--muted);
 }
-.clip-tools .btn:hover { background: #fff; border-color: var(--line); color: var(--primary); }
+.clip-tools .btn svg { width: 15px; height: 15px; color: inherit; }
+.clip-tools .btn:hover { background: var(--canvas); border-color: var(--line-soft); color: var(--primary); }
 .clip-tools .btn.danger { color: #E11D48; }
 .clip-tools .btn.danger:hover { background: #FFF1F2; border-color: #FECDD3; color: #BE123C; }
-.clip-tools .btn.danger svg { color: #F0679A; }
-.clip-tools .btn.danger:hover svg { color: #BE123C; }
-.clip-tools .btn svg { width: 13px; height: 13px; color: var(--faint); }
-.clip-tools .btn:hover svg { color: var(--primary); }
-.clip-tools .btn span { white-space: nowrap; }
 
 /* =================================================== polish v2: settings UI */
 .modal-card.settings-card {

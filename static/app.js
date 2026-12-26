@@ -694,6 +694,8 @@ function buildClips(job, clips) {
     const fallback = `<div class="thumb-fallback">${icon("play")}<span>Preview</span></div>`;
     const trText = clipTranscript(job, clip);
     const edited = String(clip.caption || "").trim().length > 0;
+    const score = Math.round(Number(clip.score) || 0);
+    const scoreCls = score >= 85 ? "hi" : score >= 70 ? "mid" : "lo";
     let media;
     if (done) {
       media = `<video src="/media/${esc(clip.file)}"
@@ -710,38 +712,35 @@ function buildClips(job, clips) {
           ${media}
           <label class="pick" title="Pilih klip"><input type="checkbox" aria-label="Pilih klip" data-pick="${esc(clip.id)}" ${checked ? "checked" : ""} /></label>
           <span class="time">${fmtTime(clip.start)} – ${fmtTime(clip.end)}</span>
-          <span class="score">★ ${Math.round(clip.score || 0)}</span>
         </div>
         <div class="clip-body">
-          <div class="clip-text">
-            <h3 class="clip-title">${esc(clip.title || "Klip")}</h3>
-            ${edited ? `<span class="edited-badge">teks dikoreksi</span>` : ""}
-            ${clip.hook ? `<p class="clip-hook">“${esc(clip.hook)}”</p>` : ""}
-            <p class="clip-reason">${esc(clip.reason || "")}${clip.source === "llm" ? " · AI" : ""}</p>
-            ${trText ? `<details class="clip-tr"><summary>${icon("text")} Teks ucapan</summary><p>${esc(trText)}</p></details>` : ""}
-          </div>
-          <div class="clip-foot">
-            <div class="clip-statusrow">
-              ${chip(clip.status === "candidate" ? "candidate" : clip.status)}
-              <span class="clip-dur">${Math.max(0, Number(clip.end) - Number(clip.start)).toFixed(1)} dtk</span>
-            </div>
-            <div class="clip-primary${done ? "" : " single"}">
-              <button class="btn small" data-act="renderone" data-clip="${esc(clip.id)}">${icon("bolt")} Render</button>
-              ${done ? `<a class="btn primary small" href="/media/${esc(clip.file)}" download="${esc(dlName)}.mp4">${icon("download")} MP4</a>` : ""}
-            </div>
+          <div class="clip-head">
+            <b class="clip-score ${scoreCls}" title="Skor viral ${score}">${score}</b>
             <div class="clip-tools">
-              <button class="btn small tool" data-act="editclip" data-clip="${esc(clip.id)}" title="Edit rentang &amp; koreksi teks">${icon("edit")}<span>Edit</span></button>
-              <button class="btn small tool studio-open" data-act="studio" data-clip="${esc(clip.id)}" title="Buka Edit Studio: teks, caption, musik, skill">${icon("scissors")}<span>Edit Studio</span></button>
-              ${trText ? `<button class="btn small tool" data-act="copysub" data-clip="${esc(clip.id)}" title="Salin caption singkat + hashtag">${icon("copy")}<span>Salin</span></button>` : ""}
-              ${trText ? `<a class="btn small tool" href="/api/jobs/${esc(job.id)}/clips/${esc(clip.id)}/srt" download title="Unduh subtitle SRT">${icon("subtitle")}<span>SRT</span></a>` : ""}
-              <button class="btn small tool danger" data-act="deleteclip" data-clip="${esc(clip.id)}" title="Hapus klip ini">${icon("trash")}<span>Hapus</span></button>
+              <button class="btn small tool" data-act="studio" data-clip="${esc(clip.id)}" title="Edit Studio · teks, caption, musik, skill">${icon("scissors")}</button>
+              <button class="btn small tool" data-act="editclip" data-clip="${esc(clip.id)}" title="Edit rentang &amp; koreksi teks">${icon("edit")}</button>
+              ${trText ? `<button class="btn small tool" data-act="copysub" data-clip="${esc(clip.id)}" title="Salin caption + hashtag">${icon("copy")}</button>` : ""}
+              ${trText ? `<a class="btn small tool" href="/api/jobs/${esc(job.id)}/clips/${esc(clip.id)}/srt" download title="Unduh subtitle SRT">${icon("subtitle")}</a>` : ""}
+              <button class="btn small tool danger" data-act="deleteclip" data-clip="${esc(clip.id)}" title="Hapus klip ini">${icon("trash")}</button>
             </div>
-            <div class="clip-progress ${clip.status === "rendering" ? "show" : ""}" data-prog="${esc(clip.id)}">
-              <div class="progress"><div style="width:${clip.progress || 0}%"></div></div>
-              <span>${Math.round(clip.progress || 0)}%</span>
-            </div>
-            ${clip.error ? `<p class="clip-error">${esc(clip.error)}</p>` : ""}
           </div>
+          <h3 class="clip-title">${esc(clip.title || "Klip")}${edited ? ` <span class="edited-badge">dikoreksi</span>` : ""}</h3>
+          ${clip.hook ? `<p class="clip-hook">“${esc(clip.hook)}”</p>` : ""}
+          <p class="clip-reason">${esc(clip.reason || "")}${clip.source === "llm" ? " · AI" : ""}</p>
+          ${trText ? `<details class="clip-tr"><summary>${icon("text")} Teks ucapan</summary><p>${esc(trText)}</p></details>` : ""}
+          <div class="clip-statusrow">
+            ${chip(clip.status === "candidate" ? "candidate" : clip.status)}
+            <span class="clip-dur">${Math.max(0, Number(clip.end) - Number(clip.start)).toFixed(1)} dtk</span>
+          </div>
+          <div class="clip-primary${done ? "" : " single"}">
+            <button class="btn small" data-act="renderone" data-clip="${esc(clip.id)}">${icon("bolt")} Render</button>
+            ${done ? `<a class="btn primary small" href="/media/${esc(clip.file)}" download="${esc(dlName)}.mp4">${icon("download")} MP4</a>` : ""}
+          </div>
+          <div class="clip-progress ${clip.status === "rendering" ? "show" : ""}" data-prog="${esc(clip.id)}">
+            <div class="progress"><div style="width:${clip.progress || 0}%"></div></div>
+            <span>${Math.round(clip.progress || 0)}%</span>
+          </div>
+          ${clip.error ? `<p class="clip-error">${esc(clip.error)}</p>` : ""}
         </div>
       </article>`;
   }).join("");
