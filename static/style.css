@@ -1,5 +1,12 @@
 ﻿/* ClipForge — clean light UI */
 @font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 100 1000;
+  font-display: swap;
+  src: url("/static/fonts/dm-sans-latin.woff2") format("woff2");
+}
+@font-face {
   font-family: "Inter";
   font-style: normal;
   font-weight: 100 900;
@@ -32,8 +39,8 @@
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, .05);
   --shadow-md: 0 10px 24px rgba(15, 23, 42, .08);
   --shadow-lg: 0 24px 60px rgba(15, 23, 42, .18);
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-display: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "DM Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Plus Jakarta Sans", "DM Sans", "Inter", "Segoe UI", system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -462,7 +469,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary)
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .clip-reason {
-  font-size: 10.5px; line-height: 1.45; color: var(--faint);
+  font-size: 11.5px; line-height: 1.45; color: var(--faint);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .clip-error { font-size: 11px; color: #BE123C; line-height: 1.4; }
@@ -763,16 +770,17 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary)
 .clip-tr summary svg { width: 13px; height: 13px; flex: 0 0 auto; color: var(--faint); }
 .clip-tr summary:hover { background: #fff; color: var(--primary); }
 
-.clip-body { gap: 9px; padding: 12px 13px 13px; }
+.clip-body { gap: 9px; padding: 13px 14px 14px; }
 .clip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .clip-score {
-  font-size: 21px; font-weight: 800; line-height: 1; letter-spacing: -.02em;
+  font-family: var(--font-sans);
+  font-size: 25px; font-weight: 700; line-height: 1; letter-spacing: -.035em;
   color: #16A34A; font-variant-numeric: tabular-nums;
 }
 .clip-score.mid { color: #D97706; }
 .clip-score.lo { color: #94A3B8; }
-.clip-title { font-size: 13px; line-height: 1.42; }
-.clip-hook { font-size: 11.5px; }
+.clip-title { font-size: 14.5px; line-height: 1.35; font-weight: 600; letter-spacing: -.008em; }
+.clip-hook { font-size: 12px; }
 .clip-statusrow {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   margin-top: auto; padding-top: 9px; border-top: 1px solid var(--line-soft);
